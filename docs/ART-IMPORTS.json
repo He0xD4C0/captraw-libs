@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "project": "ART",
+    "repository": "https://github.com/artraweditor/ART",
+    "commit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+    "tarballSha256": "cee0ccf71e10e13c195e7ab3fb426564ba051bbaaa39ad43e6ed4d0e997a1855",
+    "license": "GPL-3.0-or-later"
+  },
+  "imports": [
+    {
+      "id": "dcp-metadata",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/dcp_metadata.hpp",
+        "src/dcp_metadata.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/dcp.cc",
+          "sha256": "163a5fe6d70fec543637e7c9c66d1b9507f653a87fc8ed4a11c5f29b76c7806f"
+        },
+        {
+          "path": "src/engine/dcp.h",
+          "sha256": "2e7a260c97ea281a6accac462a6336c37037a021abe048ee6dc60bd19dd3ae33"
+        }
+      ],
+      "adaptation": "Rewrote ART's DCP metadata parser and DCPProfile metadata constructor into a standalone C++17 header/source pair. Reads a bounds- and type-checked TIFF byte stream instead of FILE*, replaces Glib/ART types with the standard library, rejects invalid, duplicate, wrong-type or out-of-range DCP tags, and drops rendering/apply code, dcamprof hue interpolation, DCPStore/cache, ART settings/logging and the embedded Adobe Camera Raw default tone curve; calibrationIlluminantToTemperature() is kept as illuminantTemperature()."
+    },
+    {
+      "id": "dcp-tables",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/dcp_tables.hpp",
+        "src/dcp_tables.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/LUT.h",
+          "sha256": "f407f4229231b96edb5ed9ba7a73436af1af0d73f9381a542a52f818458dabec"
+        },
+        {
+          "path": "src/engine/color.cc",
+          "sha256": "2e5fb95d6565b828f7611cfae1eea937eb41c8ee6111751b8fd960c2471ada00"
+        },
+        {
+          "path": "src/engine/color.h",
+          "sha256": "434a1d63a9ced3aae1700a08f9545d642ded6bcc94f606c9e1bfda55bdb7db76"
+        },
+        {
+          "path": "src/engine/curves.cc",
+          "sha256": "e97fd99fb0e40c4a09c3302316cb3f10844c7616d5a19027c160fc44434c7ad6"
+        },
+        {
+          "path": "src/engine/curves.h",
+          "sha256": "f5915e5e8efd248c6afbf7d0d9dba5e2c0e062054fd145a8a839ac4a1a7c029c"
+        },
+        {
+          "path": "src/engine/dcp.cc",
+          "sha256": "163a5fe6d70fec543637e7c9c66d1b9507f653a87fc8ed4a11c5f29b76c7806f"
+        },
+        {
+          "path": "src/engine/diagonalcurves.cc",
+          "sha256": "2d7a81edaa7930f2fbeac7011aaf4ac462b3e0c050e3ad5e7395e2f57753ca7b"
+        },
+        {
+          "path": "src/engine/rt_math.h",
+          "sha256": "f1f5433b4bea7101998b339a6e43867f1a0452eeaef71c50b82413ac004fe248"
+        },
+        {
+          "path": "src/utils/curvetypes.h",
+          "sha256": "29acb76acfe97ebd324c5344ae630f2508c8655e082b3b0d65c9931a91669bc3"
+        }
+      ],
+      "adaptation": "Imported ART's CPU-only DCP HueSatMap/LookTable/AdobeToneCurve/baseline-exposure slice as a standalone C++17 header/source pair over CaptRAW's DcpMetadata. Kept literal hue_interpolate, the 2.5D and 3D hsdApply paths with sRGB gamma lookups, makeHueSatMap reciprocal-temperature interpolation and fallbacks, HsdTableInfo precomputation, rgb2hsvdcp/hsv2rgbdcp, the natural-cubic-spline/linear AdobeToneCurve 65536-entry LUT and hue-preserving RGBTone algorithm, baseline exposure scaling and the step2ApplyTile fast/slow paths; removed DCPProfile/ColorTemp/Imagefloat/ICCStore and all camera/XYZ/ProPhoto/working-space and ICC matrix conversion, ART settings/logging, OpenMP, global LUT state and the embedded Adobe Camera Raw default curve; added status-returning rejection and safe fallbacks for malformed tables/curves, non-finite inputs and out-of-range coordinates without changing the fixed-ART formulas for valid DCP data."
+    },
+    {
+      "id": "colortemp",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/colortemp.hpp",
+        "src/colortemp.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/colortemp.cc",
+          "sha256": "1195486ee3441924335422450ad9fc7fd1fa7c403dbd68373944523e4434403c"
+        },
+        {
+          "path": "src/engine/colortemp.h",
+          "sha256": "dcbeda83e0239d5ce01cb1b4146e826e3c9a8d318bd4402fa4223e0f8228b34d"
+        },
+        {
+          "path": "src/engine/iccmatrices.h",
+          "sha256": "b1ead16867c76564596aae4e8727969f8e23cbaa0c537357c0b9da6944da2710"
+        }
+      ],
+      "adaptation": "Ported ART ColorTemp temperature/green/equal to RGB-multiplier conversion and its inverse search into a standalone C++17 class. Kept the CIE 1931 2-degree and daylight s0/s1/s2 tables, blackbody/daylight threshold branches, 4000K/7000K/25000K paths, multiplier/temperature modes, finite clamping, dead zone and comparison semantics; removed rtengine/sleef/Glib dependencies and replaced sleef xexp with std::exp. Non-finite arguments are rejected with std::invalid_argument, equal is clamped immediately, and the upstream model string is limited to the Custom/empty callers actually used; these are documented CaptRAW differences. Only sRGBd65_xyz from iccmatrices.h is used."
+    },
+    {
+      "id": "dcp-color",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/dcp_color.hpp",
+        "src/dcp_color.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/dcp.cc",
+          "sha256": "163a5fe6d70fec543637e7c9c66d1b9507f653a87fc8ed4a11c5f29b76c7806f"
+        },
+        {
+          "path": "src/engine/dcp.h",
+          "sha256": "2e7a260c97ea281a6accac462a6336c37037a021abe048ee6dc60bd19dd3ae33"
+        },
+        {
+          "path": "src/engine/iccmatrices.h",
+          "sha256": "b1ead16867c76564596aae4e8727969f8e23cbaa0c537357c0b9da6944da2710"
+        },
+        {
+          "path": "src/engine/rawimagesource.cc",
+          "sha256": "53af3e3974ee9c5a2c529a546bfb7656234478e8ff8b60fb29b9e2484f5e83a0"
+        }
+      ],
+      "adaptation": "Imported ART DCPProfile's color-matrix slice (matrix helpers, XYZ/xy and color-temperature helpers, white-balance/pre_mul neutral computation, findXyztoCamera, neutralToXy and makeXyzCam with dual-illuminant and forward-matrix paths) as pure captraw::dcp functions with an explicit DcpWhiteBalance input. Removed DCPProfile/ColorTemp/ICCStore/Imagefloat/settings/OpenMP; constants come from iccmatrices.h and the final inverse uses RawImageSource::inverse33 arithmetic. Singular matrices, invalid interpolation and non-finite inputs return status errors without modifying outputs; no ICC conversion or pixel processing is included."
+    },
+    {
+      "id": "dcp-apply",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/dcp_apply.hpp",
+        "src/dcp_apply.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/dcp.cc",
+          "sha256": "163a5fe6d70fec543637e7c9c66d1b9507f653a87fc8ed4a11c5f29b76c7806f"
+        },
+        {
+          "path": "src/engine/dcp.h",
+          "sha256": "2e7a260c97ea281a6accac462a6336c37037a021abe048ee6dc60bd19dd3ae33"
+        },
+        {
+          "path": "src/engine/iccmatrices.h",
+          "sha256": "b1ead16867c76564596aae4e8727969f8e23cbaa0c537357c0b9da6944da2710"
+        },
+        {
+          "path": "src/engine/iccstore.cc",
+          "sha256": "0ebfc7587b4b0ec773db3aa9038c11aa424f4635fde6ef62d65daa65a69516b1"
+        }
+      ],
+      "adaptation": "Imported ART DCPProfile's prepared-profile and pixel-application slice as captraw::dcp. prepareDcpApply() performs the per-profile work once (makeXyzCam via dcp_color, makeHueSatMap base table and HsdTableInfo via dcp_tables, 65536-entry AdobeToneCurve LUT, baseline exposure scale, explicit working-space matrices with ART float accumulation) into a value-type DcpPreparedProfile; applyCameraRgb() reproduces DCPProfile::apply (fast workMatrixInverse*xyz_cam path, and the HueSatMap-in-ProPhoto path with negative-pixel skip, hsd table, hue wrap and ProPhoto->working matrix), applyWorkingSpaceStep2() reproduces setStep2ApplyState + step2ApplyTile (already-ProPhoto skip, max(.,0), FCLIP/CLIP01 LookTable, Adobe tone curve, baseline-only fast multiply path, working<->ProPhoto matrices) and applyComplete() chains both once; single-pixel and in-place tile entry points are single-threaded and allocation-free after preparation. Removed DCPProfile/ApplyState/Imagefloat/ICCStore/ColorTemp/ART settings/logging/OpenMP/DCPStore and all globals; working-space matrices (ART workingSpaceMatrix/workingSpaceInverseMatrix direction), white balance, pre_mul, cam_wb_matrix and the four stage switches are explicit inputs, with proPhotoWorkingSpace()/sRgbWorkingSpace() helpers using ART iccmatrices.h constants. Non-finite inputs, singular matrices, invalid interpolation, non-finite table entries, invalid table sizes/dimensions and malformed tone curves return DcpApplyStatus without modifying the output plan/pixel; non-finite pixel results are rejected instead of propagating NaN; no pixel/render oracle."
+    },
+    {
+      "id": "softlight",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/softlight.hpp",
+        "src/softlight.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/ipsoftlight.cc",
+          "sha256": "6726995199378caa19c36447248e9044b16ffd8dab970357d06e12567da76a54"
+        },
+        {
+          "path": "src/engine/color.h",
+          "sha256": "434a1d63a9ced3aae1700a08f9545d642ded6bcc94f606c9e1bfda55bdb7db76"
+        },
+        {
+          "path": "src/engine/color.cc",
+          "sha256": "2e5fb95d6565b828f7611cfae1eea937eb41c8ee6111751b8fd960c2471ada00"
+        },
+        {
+          "path": "src/engine/rt_math.h",
+          "sha256": "f1f5433b4bea7101998b339a6e43867f1a0452eeaef71c50b82413ac004fe248"
+        },
+        {
+          "path": "src/engine/LUT.h",
+          "sha256": "f407f4229231b96edb5ed9ba7a73436af1af0d73f9381a542a52f818458dabec"
+        }
+      ],
+      "adaptation": "Imported ART's soft-light pixel operator as captraw::softlight::applyRgb and prepared SoftLightCurve: kept ipsoftlight.cc's Pegtop blend in sRGB-encoded space, the 65536-entry output curve, float32 LUT interpolation/clipping, ART gamma2/igamma2 (sRGBGammaCurve 2.4) double table formulas scaled by 65535.f, intp(blend, low, original), and the per-channel rule that only values <= 65535 enter the curve. Removed ImProcFunctions/Imagefloat/processing parameters, color/quality/OpenMP/global Color tables and GUI state; strength 0..100 and tightly packed caller RGB buffers are explicit, tables are caller-owned, invalid arguments and allocation failure return SoftLightStatus without writing the buffer. A separate CaptRAW-written adapter, captraw_softlight_module (not in localPaths), now registers captraw.softlight over the public kernel ABI and reuses the prepared curve; no pixel/render oracle is included."
+    },
+    {
+      "id": "channel-mixer",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/chmixer.hpp",
+        "src/chmixer.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/coord.cc",
+          "sha256": "dfad388587e1fe8e7b25fd6a16b6cb5a02590893122985f5af93298c4232d2fa"
+        },
+        {
+          "path": "src/engine/coord.h",
+          "sha256": "0b45a0b1a7a9d4d3fdf7582a198af710e48025ba8a116f4bd0d51c66daafa4ee"
+        },
+        {
+          "path": "src/engine/ipchmixer.cc",
+          "sha256": "0f143c804aabb33aedf4e1ddc9e15ba7aadc7ae0b03e7e93f2793d034798ae6a"
+        },
+        {
+          "path": "src/engine/linalgebra.h",
+          "sha256": "0996f00f1d2e6ffb4822747b0f4f14fb18f9459b413a458fccd10fda844fe818"
+        },
+        {
+          "path": "src/engine/rt_math.h",
+          "sha256": "f1f5433b4bea7101998b339a6e43867f1a0452eeaef71c50b82413ac004fe248"
+        }
+      ],
+      "adaptation": "Imported ART channel mixer matrix and pixel math as captraw::chmixer: kept ipchmixer.cc get_mixer_matrix and channelMixer formulas, D65 xy white (0.3127, 0.3290), working RGB-to-XYZ primary extraction, CoordD/PolarCoord hue rotation and saturation scaling around D65 (hue ranges 0.075/0.1/0.075 turns, saturation ranges 0.3/0.5/0.5, tweak range -100..100), Mat33f inverse with 1e-10 determinant threshold, N*inverse(M) product with ART's inverse(M)[1][1]==0 identity fallback, RGB_MATRIX coefficients scaled by 1/1000, and per-channel max(mix,0) in-place application. Replaced ICCStore working profile lookup with an explicit float[3][3] rgbToXyz parameter and procparams with a plain POD; validate coefficient [-5000,5000] and tweak [-100,100] bounds, reject non-finite working matrices before primary extraction and non-finite products, and leave output unchanged on InvalidArgument instead of calling ICCStore/GUI/OpenMP/Imagefloat. No ART runtime pixel oracle; smoke vectors were independently precomputed with numpy float32 and frozen in the test."
+    },
+    {
+      "id": "blackwhite-mixer",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/blackwhite.hpp",
+        "src/blackwhite.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/ipbw.cc",
+          "sha256": "f2f636c85434a332b1b9bf3a78e87e94dc46d8a642d0553500a6188463b4c30e"
+        }
+      ],
+      "adaptation": "Imported ART black-and-white mixer constants and RGB mix arithmetic as captraw::bw. Kept computeBWMixerConstants completely: Glib::ustring/std::unordered_map lookups for all 11 mixer presets, 9 color filters, RGB-Abs/ROYGCBPM-Abs kcorec handling, initial/after-preset sum clamps, weight normalization, the upstream sequential filter-normalization statements (later denominators observe the already-updated earlier channel), rrm/ggm/bbm raw captures, filcor, and float operation order. Replaced Imagefloat with applyMixer(float& r,g,b) using ART upstream order (red*r + green*g + blue*b) * kcorec and no clipping. Simplified procparams to explicit function arguments; kept source strings as std::string_view; omitted Imagefloat, OpenMP, SIMD, ART globals and all GUI code. Intentionally excluded the gamma LUT and colorCast branches because they require ART pow_F/xexpf/xlogf, DiagonalCurve/FlatCurve/filmcurve/satcurve tables and hsl2yuv; only the zero-gamma, non-positive-colorCast pixel path is provided. Added explicit finite/range validation (mixer inputs [-100,200]; constants and pixels finite where required), Status errors leave outputs unchanged, and no exceptions escape. No ART runtime oracle: 7 mixer/pixel families were independently precomputed with numpy float32 and frozen in the smoke; gamma/colorCast and full B&W module wiring remain future work."
+    },
+    {
+      "id": "saturation-vibrance",
+      "date": "2026-12-20",
+      "license": "GPL-3.0-or-later",
+      "upstreamCommit": "1e0e12c62e4f329d30bb5624d62a23a663ffbe6b",
+      "localPaths": [
+        "include/captraw/saturation.hpp",
+        "src/saturation.cpp"
+      ],
+      "upstreamPaths": [
+        {
+          "path": "src/engine/color.h",
+          "sha256": "434a1d63a9ced3aae1700a08f9545d642ded6bcc94f606c9e1bfda55bdb7db76"
+        },
+        {
+          "path": "src/engine/ipsaturation.cc",
+          "sha256": "01b325ae59d0f1ecc8fe9d85f899666faf158fd75304593fd116bb7cf11337a1"
+        }
+      ],
+      "adaptation": "Imported ART saturationVibrance single-pixel float path as captraw::sat::apply. Kept working-space luminance row arithmetic, luminance deltas, vibrance factor 1-vibrance/1000, sign*abs(delta/65535)^vibrance*65535 above 2^-16 noise threshold, saturation factor 1+saturation/100, noise-floor max and operation order (in ART 0..65535 working scale). Replaced ICCStore/Imagefloat/OpenMP/params with explicit finite inputs; std::pow replaces pow_F so not a bit-exact ART oracle. Zero settings bypass unchanged; invalid arguments leave outputs unchanged."
+    }
+  ]
+}
