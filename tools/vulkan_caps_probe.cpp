@@ -152,13 +152,28 @@ bool containsIgnoreCase(const std::string& text, const char* needle) {
     return lowered.find(needle) != std::string::npos;
 }
 
-void* openVulkanLoader(std::string& chosenName) {
+void* openVulkanLoader(std::string& chosenName,
+                       const std::string& explicitPath) {
 #if defined(_WIN32)
+    if (!explicitPath.empty()) {
+        HMODULE explicitHandle = LoadLibraryExA(
+            explicitPath.c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (explicitHandle == nullptr) return nullptr;
+        chosenName = explicitPath;
+        return reinterpret_cast<void*>(explicitHandle);
+    }
     HMODULE handle = LoadLibraryA("vulkan-1.dll");
     if (handle == nullptr) return nullptr;
     chosenName = "vulkan-1.dll";
     return reinterpret_cast<void*>(handle);
 #elif defined(__APPLE__) || defined(__unix__)
+    if (!explicitPath.empty()) {
+        void* explicitHandle = dlopen(explicitPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (explicitHandle == nullptr) return nullptr;
+        chosenName = explicitPath;
+        return explicitHandle;
+    }
     const char* names[] = {
         "libvulkan.so.1", "libvulkan.so", "libMoltenVK.dylib",
         "libvulkan.dylib"};
@@ -255,6 +270,7 @@ std::string jsonEscape(const std::string& input) {
 
 void printUsage(std::ostream& out) {
     out << "usage: captraw_vulkan_caps_probe [--json] [--require-hardware]\n"
+           "       [--loader <explicit-loader-path>]\n"
            "       captraw_vulkan_caps_probe --help\n";
 }
 
@@ -390,6 +406,7 @@ void printJson(const std::string& loaderName, bool loaderVersionKnown,
 int main(int argc, char** argv) {
     bool json = false;
     bool requireHardware = false;
+    std::string explicitLoader;
     for (int index = 1; index < argc; ++index) {
         const std::string argument = argv[index];
         if (argument == "--help" || argument == "-h") {
@@ -404,12 +421,21 @@ int main(int argc, char** argv) {
             requireHardware = true;
             continue;
         }
+        if (argument == "--loader") {
+            if (index + 1 >= argc || argv[index + 1] == nullptr ||
+                argv[index + 1][0] == '\0') {
+                printUsage(std::cerr);
+                return 2;
+            }
+            explicitLoader = argv[++index];
+            continue;
+        }
         printUsage(std::cerr);
         return 2;
     }
 
     std::string loaderName;
-    void* const loader = openVulkanLoader(loaderName);
+    void* const loader = openVulkanLoader(loaderName, explicitLoader);
     if (loader == nullptr) {
         std::cerr << "vulkan_caps_probe: Vulkan loader not found "
                      "(vulkan-1.dll / libvulkan.so.1 / MoltenVK)\n";

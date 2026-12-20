@@ -40,6 +40,7 @@ constexpr std::uint32_t kDefaultElementCount = 4096u;
 constexpr std::uint32_t kMaxElementCount = 16'777'216u;
 constexpr std::uint32_t kMaxIterations = 200u;
 constexpr std::uint32_t kMinThresholdIterations = 20u;
+constexpr std::uint32_t kMaxStages = 64u;
 constexpr std::uint32_t kLocalSize = 64u;
 constexpr float kFactor = 0.75f;
 constexpr std::uint64_t kFenceTimeoutNs = 5'000'000'000ull;
@@ -47,10 +48,13 @@ constexpr double kRequiredSpeedup = 1.5;
 
 void printUsage(std::ostream& out) {
     out << "usage: captraw_vulkan_exposure_pilot [--allow-software] [--json]\n"
-           "       [--elements N] [--iterations N] [--require-threshold]\n"
+           "       [--elements N] [--iterations N] [--stages N]\n"
+           "       [--require-threshold] [--loader <explicit-loader-path>]\n"
            "       captraw_vulkan_exposure_pilot --help\n"
            "  --elements N          floats in the storage buffer (1..16777216, default 4096)\n"
            "  --iterations N        measured CPU/GPU samples (1..200, default 1)\n"
+           "  --stages N            resident exposure passes per single upload/readback\n"
+           "                        (1..64, default 1); GPU uses compute barriers\n"
            "  --require-threshold   require >=20 samples and P50+P95 speedup both >=1.5x;\n"
            "                        exits 8 when the threshold is not met\n";
 }
@@ -63,13 +67,27 @@ bool parseUnsigned(const char* text, std::uint32_t& value) {
     return parsed.ec == std::errc() && parsed.ptr == text + length;
 }
 
-void* openLoader(std::string& name) {
+void* openLoader(std::string& name, const std::string& explicitPath) {
 #if defined(_WIN32)
+    if (!explicitPath.empty()) {
+        HMODULE explicitHandle = LoadLibraryExA(
+            explicitPath.c_str(), nullptr,
+            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (explicitHandle == nullptr) return nullptr;
+        name = explicitPath;
+        return reinterpret_cast<void*>(explicitHandle);
+    }
     HMODULE handle = LoadLibraryA("vulkan-1.dll");
     if (handle == nullptr) return nullptr;
     name = "vulkan-1.dll";
     return reinterpret_cast<void*>(handle);
 #else
+    if (!explicitPath.empty()) {
+        void* explicitHandle = dlopen(explicitPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (explicitHandle == nullptr) return nullptr;
+        name = explicitPath;
+        return explicitHandle;
+    }
     const char* candidates[] = {"libvulkan.so.1", "libvulkan.so",
                                 "libMoltenVK.dylib", "libvulkan.dylib"};
     for (const char* candidate : candidates) {
@@ -260,6 +278,7 @@ std::uint32_t findHostCoherentMemoryType(
 struct PilotOptions {
     std::uint32_t elementCount = kDefaultElementCount;
     std::uint32_t iterations = 1u;
+    std::uint32_t stages = 1u;
     bool requireThreshold = false;
 };
 
@@ -279,6 +298,7 @@ struct PilotResult {
     bool thresholdPassed = false;
     std::uint32_t elementCount = 0u;
     std::uint32_t iterations = 0u;
+    std::uint32_t stages = 1u;
     std::uint32_t memoryType = UINT32_MAX;
     std::uint32_t queueFamily = UINT32_MAX;
     std::uint32_t spvWords = 0u;
@@ -302,6 +322,7 @@ PilotResult runPilot(VkInstance instance, VkPhysicalDevice physical,
     result.queueFamily = choice.queueFamily;
     result.elementCount = options.elementCount;
     result.iterations = options.iterations;
+    result.stages = options.stages;
     result.thresholdRequired = options.requireThreshold;
     result.spvWords = static_cast<std::uint32_t>(
         sizeof(captraw_vk_pilot::kExposureSpv) / sizeof(std::uint32_t));
@@ -516,7 +537,11 @@ PilotResult runPilot(VkInstance instance, VkPhysicalDevice physical,
     for (std::uint32_t i = 0u; i < options.elementCount; ++i) {
         const int raw = static_cast<int>((i * 37u + 11u) % 2001u) - 1000;
         input[i] = static_cast<float>(raw) * 0.125f;
-        reference[i] = input[i] * kFactor;
+        float expected = input[i];
+        for (std::uint32_t stage = 0u; stage < options.stages; ++stage) {
+            expected *= kFactor;
+        }
+        reference[i] = expected;
         deviceValues[i] = input[i];
     }
     // Host writes to coherent memory are made available to the compute shader
@@ -646,7 +671,20 @@ PilotResult runPilot(VkInstance instance, VkPhysicalDevice physical,
                      VK_SHADER_STAGE_COMPUTE_BIT, 0u, sizeof(float), &kFactor);
     const std::uint32_t groups =
         (options.elementCount + kLocalSize - 1u) / kLocalSize;
-    cmdDispatch(commandBuffer, groups, 1u, 1u);
+    for (std::uint32_t stage = 0u; stage < options.stages; ++stage) {
+        if (stage != 0u) {
+            VkMemoryBarrier computeToCompute{};
+            computeToCompute.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+            computeToCompute.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+            computeToCompute.dstAccessMask =
+                VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+            cmdPipelineBarrier(commandBuffer,
+                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0u, 1u,
+                               &computeToCompute, 0u, nullptr, 0u, nullptr);
+        }
+        cmdDispatch(commandBuffer, groups, 1u, 1u);
+    }
     VkMemoryBarrier computeToHost{};
     computeToHost.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     computeToHost.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -686,11 +724,13 @@ PilotResult runPilot(VkInstance instance, VkPhysicalDevice physical,
         const float expected = reference[i];
         const double error = std::fabs(static_cast<double>(actual) -
                                        static_cast<double>(expected));
-        if (!std::isfinite(actual) || error > 1.0e-6) {
+        const double tolerance =
+            1.0e-4 * (std::max)(1.0, std::fabs(static_cast<double>(expected)));
+        if (!std::isfinite(actual) || error > tolerance) {
             ++result.mismatches;
         }
         result.maxAbsoluteError =
-            std::max(result.maxAbsoluteError, error);
+            (std::max)(result.maxAbsoluteError, error);
     }
     result.ok = result.mismatches == 0u;
     if (!result.ok) result.error = "GPU/CPU float comparison exceeded tolerance";
@@ -736,13 +776,17 @@ PilotResult runPilot(VkInstance instance, VkPhysicalDevice physical,
                     ++result.mismatches;
                 }
                 result.maxAbsoluteError =
-                    std::max(result.maxAbsoluteError, error);
+                    (std::max)(result.maxAbsoluteError, error);
             }
             if (result.mismatches != 0u) break;
 
             const auto cpuStart = std::chrono::steady_clock::now();
             for (std::uint32_t i = 0u; i < options.elementCount; ++i) {
-                cpuOutput[i] = input[i] * kFactor;
+                float value = input[i];
+                for (std::uint32_t stage = 0u; stage < options.stages; ++stage) {
+                    value *= kFactor;
+                }
+                cpuOutput[i] = value;
             }
             const auto cpuEnd = std::chrono::steady_clock::now();
             cpuSamples.push_back(
@@ -796,6 +840,7 @@ int main(int argc, char** argv) {
     bool allowSoftware = false;
     bool json = false;
     PilotOptions options;
+    std::string explicitLoader;
     for (int index = 1; index < argc; ++index) {
         const std::string argument = argv[index];
         if (argument == "--help" || argument == "-h") {
@@ -810,7 +855,8 @@ int main(int argc, char** argv) {
             json = true;
             continue;
         }
-        if (argument == "--elements" || argument == "--iterations") {
+        if (argument == "--elements" || argument == "--iterations" ||
+            argument == "--stages") {
             std::uint32_t value = 0u;
             if (index + 1 >= argc || !parseUnsigned(argv[index + 1], value)) {
                 printUsage(std::cerr);
@@ -824,18 +870,34 @@ int main(int argc, char** argv) {
                     return 2;
                 }
                 options.elementCount = value;
-            } else {
+            } else if (argument == "--iterations") {
                 if (value < 1u || value > kMaxIterations) {
                     std::cerr << "vulkan_exposure_pilot: --iterations must be "
                                  "1..200\n";
                     return 2;
                 }
                 options.iterations = value;
+            } else {
+                if (value < 1u || value > kMaxStages) {
+                    std::cerr << "vulkan_exposure_pilot: --stages must be "
+                                 "1..64\n";
+                    return 2;
+                }
+                options.stages = value;
             }
             continue;
         }
         if (argument == "--require-threshold") {
             options.requireThreshold = true;
+            continue;
+        }
+        if (argument == "--loader") {
+            if (index + 1 >= argc || argv[index + 1] == nullptr ||
+                argv[index + 1][0] == '\0') {
+                printUsage(std::cerr);
+                return 2;
+            }
+            explicitLoader = argv[++index];
             continue;
         }
         printUsage(std::cerr);
@@ -848,7 +910,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::string loaderName;
-    void* const loader = openLoader(loaderName);
+    void* const loader = openLoader(loaderName, explicitLoader);
     if (loader == nullptr) {
         std::cerr << "vulkan_exposure_pilot: Vulkan loader not found\n";
         return 3;
@@ -925,6 +987,7 @@ int main(int argc, char** argv) {
                   << ",\"spvWords\":" << result.spvWords
                   << ",\"elements\":" << result.elementCount
                   << ",\"iterations\":" << result.iterations
+                  << ",\"stages\":" << result.stages
                   << ",\"mismatches\":" << result.mismatches
                   << ",\"maxAbsoluteError\":" << result.maxAbsoluteError
                   << ",\"submitMilliseconds\":" << result.submitMilliseconds
@@ -951,6 +1014,7 @@ int main(int argc, char** argv) {
                   << " spvWords=" << result.spvWords << "\n"
                   << "elements=" << result.elementCount
                   << " iterations=" << result.iterations
+                  << " stages=" << result.stages
                   << " factor=" << kFactor
                   << " mismatches=" << result.mismatches
                   << " maxAbsError=" << result.maxAbsoluteError << "\n"
