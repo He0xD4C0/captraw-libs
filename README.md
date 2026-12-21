@@ -1980,3 +1980,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### saturation→chmixer 链式CPU回退（新 Goal Round27）
 
 - 新增`saturationChmixerWithFallback`：GPU链成功usedGpu=true；恢复类错误回退CPU暂存逐像素sat::apply(settings,row)+applyChannelMixerRgb，取消/超时周期检查、最终一次memcpy；InvalidArgument/Cancelled/Timeout不回退。WSL stub验证Unsupported→CPU fallback与CPU权威结果位一致、usedGpu=false、NaN矩阵拒绝不写；Windows GTX1070 provider smoke验证GPU成功usedGpu=true与CPU参考tol0.1/alpha、NaN矩阵不写。Windows 4097 bad=0 rc0 0warnings，WSL19/19 0warnings；总CHECK82,076。未接入DSO/性能门/产品自动路由。
+
+
+### chmixer 单算子性能研究负结果（新 Goal Round31）
+
+- `d3d11_session_bench --chmixer`（矩阵固定0.5/0.25二进分数，CPU权威applyChannelMixerRgb、GPU chmixerSession持久Session端到端）：GTX1070当前外部GPU47%占用下1M/21，0 mismatch/maxAbs0，CPU P50/P95 3.1509/3.9358ms，GPU 8.3065/12.8758ms，speedup P50 0.3793×/P95 0.3057×，thresholdPassed=false（非require rc0）。只作研究模式，与exposure类似矩阵轻量算子受上传读回/带宽/提交开销主导，不适合独立默认上GPU；环境有外部负载，不定性为空闲精确性能门。未注册通过CMake门槛/未放宽标准。
