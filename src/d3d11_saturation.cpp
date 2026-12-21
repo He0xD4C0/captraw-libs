@@ -57,8 +57,10 @@ struct Session {
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> shader;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> exposureShader;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> chmixerShader;
     Microsoft::WRL::ComPtr<ID3D11Buffer> cb;
     Microsoft::WRL::ComPtr<ID3D11Buffer> exposureCb;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> chmixerCb;
     Microsoft::WRL::ComPtr<ID3D11Buffer> input;
     Microsoft::WRL::ComPtr<ID3D11Buffer> output;
     Microsoft::WRL::ComPtr<ID3D11Buffer> mid;
@@ -130,6 +132,29 @@ void main(uint3 id : SV_DispatchThreadID) {
     p.r = max(l + sf * rl, 1.0 / 65536.0);
     p.g = max(l + sf * gl, 1.0 / 65536.0);
     p.b = max(l + sf * bl, 1.0 / 65536.0);
+    dst[i] = p;
+}
+)";
+
+const char* kChmixerShader = R"(
+cbuffer Params : register(b0) {
+    float4 rows[3];
+    uint gN; uint p0; uint p1; uint p2;
+};
+struct P { float r; float g; float b; float a; };
+StructuredBuffer<P> src : register(t0);
+RWStructuredBuffer<P> dst : register(u0);
+[numthreads(64,1,1)]
+void main(uint3 id : SV_DispatchThreadID) {
+    uint i = id.x;
+    if (i >= gN) return;
+    P p = src[i];
+    float r = p.r*rows[0].x + p.g*rows[0].y + p.b*rows[0].z;
+    float g = p.r*rows[1].x + p.g*rows[1].y + p.b*rows[1].z;
+    float b = p.r*rows[2].x + p.g*rows[2].y + p.b*rows[2].z;
+    p.r = r < 0.0 ? 0.0 : r;
+    p.g = g < 0.0 ? 0.0 : g;
+    p.b = b < 0.0 ? 0.0 : b;
     dst[i] = p;
 }
 )";
@@ -274,6 +299,16 @@ Status createSession(Session** out, const SessionOptions& options) noexcept {
                 session->exposureShader.GetAddressOf()))) {
             return Status::DeviceError;
         }
+        code.Reset(); errors.Reset();
+        if (FAILED(D3DCompile(kChmixerShader, std::strlen(kChmixerShader),
+                              "chmixer", nullptr, nullptr, "main", "cs_5_0",
+                              D3DCOMPILE_OPTIMIZATION_LEVEL3, 0u,
+                              code.GetAddressOf(), errors.GetAddressOf())) ||
+            FAILED(session->device->CreateComputeShader(
+                code->GetBufferPointer(), code->GetBufferSize(), nullptr,
+                session->chmixerShader.GetAddressOf()))) {
+            return Status::DeviceError;
+        }
         D3D11_BUFFER_DESC cbDesc{};
         cbDesc.ByteWidth = 32u;
         cbDesc.Usage = D3D11_USAGE_DEFAULT;
@@ -284,6 +319,11 @@ Status createSession(Session** out, const SessionOptions& options) noexcept {
         }
         if (FAILED(session->device->CreateBuffer(
                 &cbDesc, nullptr, session->exposureCb.GetAddressOf()))) {
+            return Status::AllocationFailed;
+        }
+        cbDesc.ByteWidth = 64u;
+        if (FAILED(session->device->CreateBuffer(
+                &cbDesc, nullptr, session->chmixerCb.GetAddressOf()))) {
             return Status::AllocationFailed;
         }
         *out = session.release();
@@ -448,6 +488,15 @@ Status validateExposure(const float* input, float* output, std::uint32_t pixels,
     const auto out1 = out0 + width;
     if (in1 < in0 || out1 < out0 || (in0 < out1 && out0 < in1))
         return Status::InvalidArgument;
+    return Status::Ok;
+}
+Status validateChmixer(const float* matrix, const float* input, float* output,
+                       std::uint32_t pixels) noexcept {
+    const Status base = validateExposure(input, output, pixels, 0.0f);
+    if (base != Status::Ok) return base;
+    if (matrix == nullptr) return Status::InvalidArgument;
+    for (std::uint32_t i = 0u; i < 9u; ++i)
+        if (!std::isfinite(matrix[i])) return Status::InvalidArgument;
     return Status::Ok;
 }
 } // namespace
@@ -842,5 +891,91 @@ Status saturationExposureWithFallback(
     } catch (const std::bad_alloc &) {
         return Status::AllocationFailed;
     }
+}
+
+Status chmixerSession(Session* session, const float* matrix,
+                      const float* input, float* output,
+                      std::uint32_t pixels, std::uint32_t timeoutMilliseconds,
+                      CancelCheck isCancelled, void* cancelUser) {
+    if (session == nullptr) return Status::InvalidArgument;
+    const Status valid = validateChmixer(matrix, input, output, pixels);
+    if (valid != Status::Ok) return valid;
+    const auto started = std::chrono::steady_clock::now();
+    auto interrupted = [&] {
+        return interruptStatus(started, timeoutMilliseconds, isCancelled,
+                               cancelUser);
+    };
+    Status status = interrupted();
+    if (status != Status::Ok) return status;
+#ifndef _WIN32
+    return Status::UnsupportedPlatform;
+#else
+    if (session->lost ||
+        FAILED(session->device->GetDeviceRemovedReason())) {
+        session->lost = true;
+        return Status::DeviceLost;
+    }
+    status = ensureCapacity(*session, pixels);
+    if (status != Status::Ok) return status;
+    const UINT bytes = static_cast<UINT>(
+        static_cast<std::uint64_t>(pixels) * kBytesPerPixel);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(session->context->Map(session->input.Get(), 0u,
+                                     D3D11_MAP_WRITE_DISCARD, 0u, &mapped)) ||
+        mapped.pData == nullptr) {
+        return deviceFailure(*session);
+    }
+    std::memcpy(mapped.pData, input, bytes);
+    session->context->Unmap(session->input.Get(), 0u);
+    status = interrupted();
+    if (status != Status::Ok) return status;
+    struct Params {
+        float m[12];
+        std::uint32_t count;
+        std::uint32_t pad[3];
+    } params{};
+    for (std::uint32_t row = 0u; row < 3u; ++row)
+        for (std::uint32_t col = 0u; col < 3u; ++col)
+            params.m[row * 4u + col] = matrix[row * 3u + col];
+    params.count = pixels;
+    session->context->UpdateSubresource(session->chmixerCb.Get(), 0u, nullptr,
+                                        &params, 0u, 0u);
+    ID3D11ShaderResourceView* views[] = {session->srv.Get()};
+    ID3D11UnorderedAccessView* uavs[] = {session->uav.Get()};
+    ID3D11Buffer* cbs[] = {session->chmixerCb.Get()};
+    ID3D11ComputeShader* shaders[] = {session->chmixerShader.Get()};
+    session->context->CSSetShader(shaders[0], nullptr, 0u);
+    session->context->CSSetShaderResources(0u, 1u, views);
+    session->context->CSSetUnorderedAccessViews(0u, 1u, uavs, nullptr);
+    session->context->CSSetConstantBuffers(0u, 1u, cbs);
+    session->context->Dispatch((pixels + 63u) / 64u, 1u, 1u);
+    ID3D11UnorderedAccessView* nullUav = nullptr;
+    session->context->CSSetUnorderedAccessViews(0u, 1u, &nullUav, nullptr);
+    status = interrupted();
+    if (status != Status::Ok) return status;
+    session->context->CopyResource(session->staging.Get(),
+                                   session->output.Get());
+    if (FAILED(session->context->Map(session->staging.Get(), 0u,
+                                     D3D11_MAP_READ, 0u, &mapped)) ||
+        mapped.pData == nullptr) {
+        return deviceFailure(*session);
+    }
+    status = interrupted();
+    if (status == Status::Ok)
+        std::memcpy(output, mapped.pData, bytes);
+    session->context->Unmap(session->staging.Get(), 0u);
+    return status;
+#endif
+}
+
+Status chmixerRgbaf32(const float* matrix, const float* input,
+                      float* output, std::uint32_t pixels) {
+    Session* session = nullptr;
+    const Status created = createSession(&session);
+    if (created != Status::Ok) return created;
+    const Status status = chmixerSession(session, matrix, input, output,
+                                         pixels, 0u, nullptr, nullptr);
+    destroySession(session);
+    return status;
 }
 } // namespace captraw::d3d11

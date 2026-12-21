@@ -206,6 +206,38 @@ int main() {
                 1.0f, 0u, preCancel, &cancelCalls) != S::Cancelled ||
             cancelCalls != 1 || chainOut[0] != 777.0f) return 59;
     }
+    {
+        const float m[9] = {0.5f, 0.25f, 0.25f,
+                            0.25f, 0.5f, 0.25f,
+                            0.25f, 0.25f, 0.5f};
+        const float mixIn[16] = {1.0f, 2.0f, 3.0f, 0.5f,
+                                 -4.0f, 2.0f, 0.5f, 1.0f,
+                                 1.0f, -2.0f, 3.0f, 0.0f,
+                                 std::numeric_limits<float>::quiet_NaN(), 1.0f, 1.0f, 0.25f};
+        float mixOut[16];
+        std::fill(std::begin(mixOut), std::end(mixOut), 777.0f);
+        if (captraw::d3d11::chmixerSession(session, m, mixIn, mixOut, 4u) != S::Ok)
+            return 69;
+        for (std::uint32_t i = 0; i < 4u; ++i) {
+            const float r = mixIn[i * 4u] * m[0] + mixIn[i * 4u + 1u] * m[1] + mixIn[i * 4u + 2u] * m[2];
+            const float g = mixIn[i * 4u] * m[3] + mixIn[i * 4u + 1u] * m[4] + mixIn[i * 4u + 2u] * m[5];
+            const float b = mixIn[i * 4u] * m[6] + mixIn[i * 4u + 1u] * m[7] + mixIn[i * 4u + 2u] * m[8];
+            const float expect[3] = {r < 0.0f ? 0.0f : r, g < 0.0f ? 0.0f : g,
+                                     b < 0.0f ? 0.0f : b};
+            for (std::uint32_t c = 0; c < 3u; ++c) {
+                if (std::isnan(expect[c])) {
+                    if (!std::isnan(mixOut[i * 4u + c])) return 70;
+                } else if (mixOut[i * 4u + c] != expect[c]) return 71;
+            }
+            if (mixOut[i * 4u + 3u] != mixIn[i * 4u + 3u]) return 72;
+        }
+        const float badM[9] = {1.0f, 0.0f, 0.0f, 0.0f, std::numeric_limits<float>::infinity(), 0.0f, 0.0f, 0.0f, 1.0f};
+        std::fill(std::begin(mixOut), std::end(mixOut), 777.0f);
+        if (captraw::d3d11::chmixerSession(session, badM, mixIn, mixOut, 4u) !=
+            S::InvalidArgument || mixOut[0] != 777.0f) return 73;
+        if (captraw::d3d11::chmixerRgbaf32(m, mixIn, mixOut, 4u) != S::Ok ||
+            mixOut[0] != 1.75f || mixOut[3] != mixIn[3]) return 74;
+    }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
         budget == nullptr) return 33;

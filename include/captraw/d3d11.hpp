@@ -129,5 +129,16 @@ Status saturationExposureWithFallback(
     float ev = 0.0f, std::uint32_t timeoutMilliseconds = 0,
     CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
     bool* usedGpu = nullptr);
+// Row-major finite 3x3 channel-mixer matrix applied to RGB32F and clamped
+// component-wise to >= 0 (no upper clamp; NaN propagates). Matrix construction
+// for RGB/primaries modes remains in the CPU captraw_chmixer authority.
+Status chmixerSession(Session* session, const float* matrix,
+                      const float* input, float* output,
+                      std::uint32_t pixels,
+                      std::uint32_t timeoutMilliseconds = 0,
+                      CancelCheck isCancelled = nullptr,
+                      void* cancelUser = nullptr);
+Status chmixerRgbaf32(const float* matrix, const float* input,
+                      float* output, std::uint32_t pixels);
 } // namespace captraw::d3d11
 #endif

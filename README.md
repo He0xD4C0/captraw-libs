@@ -1935,3 +1935,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### Exposure 单算子性能负结果（新 Goal Round9）
 
 - `d3d11_session_bench --exposure`（1M/21）真实GTX1070：0 mismatch/maxAbsError0（×2精确），CPU P50/P95 3.6453/7.2352ms，GPU 6.1902/6.5983ms，speedup P50 0.5889×/P95 1.0965×，thresholdPassed=false（exit8）；4097 smoke结果正确但GPU0.5238ms vs CPU0.0096ms。`--exposure`仅研究/正确性模式，未注册为门槛测试，不回退1.5×标准；说明线性乘法带宽/提交受限，不适合单独上GPU，双算子链收益来自算术重的saturation主导。
+
+
+### 第三 D3D11 算子通道混合 provider（新 Goal Round20）
+
+- 同一持久Session增chmixer shader与64B cbuffer（float4 rows[3]+count），`chmixerSession/chmixerRgbaf32` 接受row-major有限3x3矩阵：RGB混合逐分量`<0?0:result`（负值clamp、无上限、NaN传播、alpha保留、-0保留），复用上传/输出/staging/预算/取消/超时/DeviceLost；矩阵构建（RGB/primaries chroma模式）仍由CPU权威buildChannelMixerMatrix完成，GPU只执行已构建矩阵，暂不提供DSO/CPU fallback/独立性能门槛。
+- 修正：HLSL cbuffer float数组按16B寄存器步长导致错值，改为float4 rows[3]与C++行pad填充后通过。真实GTX1070 provider smoke扩展矩阵混合/负clamp/alpha/NaN/非法矩阵拒绝/一次入口，pixels=4097 bad=0 rc0 0warnings。全量ON尝试时外部GPU占用97%导致既有性能门全失败（未放宽门槛/未声称通过）。
