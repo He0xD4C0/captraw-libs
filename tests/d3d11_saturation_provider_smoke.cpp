@@ -307,6 +307,31 @@ int main() {
                 nullptr, &usedGpu) != S::InvalidArgument || usedGpu ||
             chainOut[0] != 777.0f) return 86;
     }
+    {
+        const float matrix[9] = {0.5f, 0.25f, 0.25f,
+                                 0.25f, 0.5f, 0.25f,
+                                 0.25f, 0.25f, 0.5f};
+        captraw::chmixer::Matrix3f m{};
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = matrix[r * 3 + c];
+        std::vector<float> tripleOut(count * 4u, 777.0f);
+        if (captraw::d3d11::saturationChmixerExposureSession(
+                session, in.data(), tripleOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, matrix, 1.0f) != S::Ok) return 87;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            float r = ref[i * 4u], g = ref[i * 4u + 1u], b = ref[i * 4u + 2u];
+            captraw::chmixer::applyChannelMixerRgb(m, r, g, b);
+            r *= 2.0f; g *= 2.0f; b *= 2.0f;
+            if (std::fabs(tripleOut[i * 4u] - r) > 0.1f ||
+                std::fabs(tripleOut[i * 4u + 1u] - g) > 0.1f ||
+                std::fabs(tripleOut[i * 4u + 2u] - b) > 0.1f) return 88;
+            if (tripleOut[i * 4u + 3u] != ref[i * 4u + 3u]) return 89;
+        }
+        std::fill(tripleOut.begin(), tripleOut.end(), 777.0f);
+        if (captraw::d3d11::saturationChmixerExposureSession(
+                session, in.data(), tripleOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, matrix, 16.1f) !=
+                S::InvalidArgument || tripleOut[0] != 777.0f) return 110;
+    }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
         budget == nullptr) return 33;

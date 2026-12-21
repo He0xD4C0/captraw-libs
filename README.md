@@ -2017,3 +2017,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### chmixer/链 CPU回退超时边界（新 Goal Round43）
 
 - WSL stub新增慢取消回调（sleep5ms、timeout1ms且回调返回0）验证`chmixerRgbaf32WithFallback`与`saturationChmixerWithFallback`在CPU回退进入像素计算前返回Timeout、usedGpu=false、输出777 sentinel不提交部分结果。WSL全量19/19 0warnings；总CHECK82,160（return码断言）。未接DSO自动路由/产品默认。
+
+
+### 三算子常驻链 saturation→chmixer→exposure（新 Goal Round44）
+
+- Session增mid SRV（mid原buffer已bind SHADER_RESOURCE，不增buffer/内存统计不变）；新增`saturationChmixerExposureSession`：一次上传→saturation写output→chmixer读outputSrv写mid→exposure读midSrv回写output→一次读回。有限row/matrix/ev[-16,16]、alpha保留、取消/超时/DeviceLost/预算与最终提交同既有合同。
+- GTX1070 provider smoke新增4097像素三链：CPU参考sat::apply→applyChannelMixerRgb→×2，RGB容差0.1、alpha精确、非法EV不写：bad=0 rc0 build0warnings；WSL全量19/19 0warnings；总CHECK82,160。未增benchmark/性能门/CPU fallback/DSO封装，仍opt-in。

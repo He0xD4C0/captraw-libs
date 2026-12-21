@@ -171,5 +171,13 @@ Status saturationChmixerWithFallback(
     std::uint32_t timeoutMilliseconds = 0,
     CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
     bool* usedGpu = nullptr);
+// Three-operator resident chain: saturation/vibrance -> channel-mixer matrix
+// -> linear exposure (ev in [-16,16]), one upload and one final readback.
+Status saturationChmixerExposureSession(
+    Session* session, const float* input, float* output,
+    std::uint32_t pixels, const sat::Settings& settings,
+    const std::array<float, 3>& luminanceRow, const float* matrix, float ev,
+    std::uint32_t timeoutMilliseconds = 0,
+    CancelCheck isCancelled = nullptr, void* cancelUser = nullptr);
 } // namespace captraw::d3d11
 #endif
