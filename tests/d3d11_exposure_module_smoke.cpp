@@ -24,6 +24,7 @@ captraw_buffer_view view(float *data, int w, int h, std::uint64_t stride,
     return v;
 }
 int32_t cancelNow(void *) { return 1; }
+int32_t cancelSecond(void *data) { return ++*static_cast<int *>(data) == 2 ? 1 : 0; }
 bool closeTo(float got, float want, double toleranceScale) {
     const double tolerance = toleranceScale * std::numeric_limits<float>::epsilon() *
         std::fabs(static_cast<double>(want));
@@ -103,6 +104,14 @@ int main(int argc, char **argv) {
     req.input = &ip; req.output = &ip; putFloat(p4, 1.0f);
     CHECK(op.execute(op.state, &req) == CAPTRAW_OK);
     CHECK(inplace[0] == input[0] * 2.0f);
+    std::vector<float> overlap(static_cast<std::size_t>(stride) * H + 3u);
+    std::memcpy(overlap.data(), input.data(), input.size() * sizeof(float));
+    const std::vector<float> beforeOverlap = overlap;
+    captraw_buffer_view overlapInput = view(overlap.data(), W, H, stride);
+    captraw_buffer_view overlapView = view(overlap.data() + 3, W, H, stride);
+    req.input = &overlapInput; req.output = &overlapView; putFloat(p4, 2.0f);
+    CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(overlap.data(), beforeOverlap.data(), overlap.size() * sizeof(float)) == 0);
 
     // Empty params are bit-exact identity including non-finite values.
     std::vector<float> special = input;
@@ -139,6 +148,11 @@ int main(int argc, char **argv) {
     out = sentinel; req.params = nullptr; req.params_size = 0;
     CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_CANCELLED && out == sentinel);
     req.cancel = nullptr;
+    int cancelCalls = 0; captraw_cancel_token midToken = {&cancelCalls, &cancelSecond};
+    out = sentinel; req.input = &inView; req.output = &outView;
+    req.params = p4; req.params_size = 4; req.cancel = &midToken;
+    CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_CANCELLED && out == sentinel);
+    CHECK(cancelCalls >= 2); req.cancel = nullptr;
 
     std::vector<float> rgba(static_cast<std::size_t>(W) * 4u * H, 1.0f);
     captraw_buffer_view wrong = view(rgba.data(), W, H, static_cast<std::uint64_t>(W) * 4u,

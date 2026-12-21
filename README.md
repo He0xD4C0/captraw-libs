@@ -2035,3 +2035,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - bench新增`--triple-chain`（CPU sat→matrix→×2，GPU saturationChmixerExposureSession ev1，implementation session-triple-chain-e2e）；独立三连`--require-threshold`通过：0mismatch/maxAbs0.0234375，speedup P50 3.4059×/3.3049×/2.8568×、P95 2.2208×/3.0034×/3.2508×。
 - threshold脚本支持PILOT_TRIPLE_CHAIN→--triple-chain，CMake注册正式CTest `captraw_d3d11_triple_chain_hardware`；GPU37%时全量ON **27/27 0warnings**，该门三轮GPU P50 10.8601/9.5094/9.3639ms、speedup P50 3.3237×/3.7094×/3.7721×、P95 2.7024×/3.5628×/3.4798×，均0mismatch/maxAbs0.0234375 thresholdPassed=true。
+
+
+### exposure DSO重叠与逐行取消覆盖（新 Goal Round60）
+
+- exposure module smoke扩2338→2342checks：非相同data指针重叠输入/输出拒绝INVALID_ARGUMENT且整个buffer保持原值；取消回调第2次调用返回1时第二行取消，Cancelled且整幅输出sentinel。修正一次测试夹具让input确实指向overlap同一buffer（首版错用原input导致成功）。GTX1070 smoke0warnings/0fail，总显式CHECK82,164。
