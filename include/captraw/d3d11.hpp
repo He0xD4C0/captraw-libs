@@ -122,5 +122,12 @@ Status exposureRgbaf32WithFallback(
     std::uint32_t timeoutMilliseconds = 0,
     CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
     bool* usedGpu = nullptr);
+Status saturationExposureWithFallback(
+    const float* input, float* output, std::uint32_t pixels,
+    const sat::Settings& settings,
+    const std::array<float, 3>& luminanceRow = sat::kSrgbDefaultLuminance,
+    float ev = 0.0f, std::uint32_t timeoutMilliseconds = 0,
+    CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
+    bool* usedGpu = nullptr);
 } // namespace captraw::d3d11
 #endif

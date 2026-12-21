@@ -57,6 +57,18 @@ int main() {
     if (captraw::d3d11::exposureRgbaf32WithFallback(
             in, fallbackOut, 1u, 16.1f, 0u, nullptr, nullptr, &usedGpu) !=
             S::InvalidArgument || usedGpu || fallbackOut[0] != 777.0f) return 13;
+    usedGpu = true;
+    if (captraw::d3d11::saturationExposureWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            1.0f, 0u, nullptr, nullptr, &usedGpu) != S::Ok || usedGpu ||
+        fallbackOut[0] != rr * 2.0f || fallbackOut[1] != rg * 2.0f ||
+        fallbackOut[2] != rb * 2.0f || fallbackOut[3] != in[3]) return 14;
+    for (float &value : fallbackOut) value = 777.0f;
+    calls = 0; usedGpu = true;
+    if (captraw::d3d11::saturationExposureWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            1.0f, 0u, cancel, &calls, &usedGpu) != S::Cancelled ||
+        usedGpu || calls != 1 || fallbackOut[0] != 777.0f) return 15;
     std::printf("captraw_d3d11_saturation_stub_smoke: ok\n");
     return 0;
 }

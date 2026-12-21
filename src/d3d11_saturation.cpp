@@ -783,4 +783,64 @@ Status exposureRgbaf32WithFallback(
         return Status::AllocationFailed;
     }
 }
+
+Status saturationExposureWithFallback(
+    const float* input, float* output, std::uint32_t pixels,
+    const sat::Settings& settings, const std::array<float, 3>& luminanceRow,
+    float ev, std::uint32_t timeoutMilliseconds, CancelCheck isCancelled,
+    void* cancelUser, bool* usedGpu) {
+    if (usedGpu != nullptr) *usedGpu = false;
+    const Status valid = validateInput(input, output, pixels, settings);
+    if (valid != Status::Ok) return valid;
+    if (!std::isfinite(luminanceRow[0]) ||
+        !std::isfinite(luminanceRow[1]) ||
+        !std::isfinite(luminanceRow[2]) ||
+        !std::isfinite(ev) || ev < -16.0f || ev > 16.0f)
+        return Status::InvalidArgument;
+    const auto started = std::chrono::steady_clock::now();
+    Session* session = nullptr;
+    Status status = createSession(&session);
+    if (status == Status::Ok) {
+        status = saturationExposureSession(
+            session, input, output, pixels, settings, luminanceRow, ev,
+            timeoutMilliseconds, isCancelled, cancelUser);
+        destroySession(session);
+        if (status == Status::Ok) {
+            if (usedGpu != nullptr) *usedGpu = true;
+            return Status::Ok;
+        }
+    }
+    if (!recoverableWithCpu(status)) return status;
+    status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                             cancelUser);
+    if (status != Status::Ok) return status;
+    try {
+        std::vector<float> staged(
+            input, input + static_cast<std::size_t>(pixels) * 4u);
+        const double factor = std::exp2(static_cast<double>(ev));
+        for (std::uint32_t i = 0u; i < pixels; ++i) {
+            if ((i & 255u) == 0u) {
+                status = interruptStatus(started, timeoutMilliseconds,
+                                         isCancelled, cancelUser);
+                if (status != Status::Ok) return status;
+            }
+            float r = staged[i * 4u], g = staged[i * 4u + 1u],
+                  b = staged[i * 4u + 2u];
+            if (sat::apply(r, g, b, luminanceRow, settings) !=
+                sat::Status::Ok)
+                return Status::InvalidArgument;
+            staged[i * 4u] = static_cast<float>(static_cast<double>(r) * factor);
+            staged[i * 4u + 1u] = static_cast<float>(static_cast<double>(g) * factor);
+            staged[i * 4u + 2u] = static_cast<float>(static_cast<double>(b) * factor);
+        }
+        status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                                 cancelUser);
+        if (status != Status::Ok) return status;
+        std::memcpy(output, staged.data(),
+                    static_cast<std::size_t>(pixels) * 16u);
+        return Status::Ok;
+    } catch (const std::bad_alloc &) {
+        return Status::AllocationFailed;
+    }
+}
 } // namespace captraw::d3d11

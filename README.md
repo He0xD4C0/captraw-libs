@@ -1924,3 +1924,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - Status新增`DeviceLost=9`；Session.lost在入口及Map失败通过D3D11 GetDeviceRemovedReason检测。新增 `saturationRgbaf32WithFallback` / `exposureRgbaf32WithFallback`：GPU成功返回Ok且usedGpu=true；UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed可回退CPU暂存计算，成功才提交输出；InvalidArgument/Cancelled/Timeout不静默回退、不写部分输出。CPU回退保留saturation显式行/有限输入校验及exposure double gain乘法语义，定期poll取消/超时。
 - Windows provider smoke验证auto saturation/exposure GPU成功usedGpu=true及预取消usedGpu=false不写；WSL stub强制createSession UnsupportedPlatform，验证CPU fallback usedGpu=false、sat结果与CPU apply位一致、exposure×2一致、取消不写、越界EV InvalidArgument。Win MSVC ON全量24/24 0warnings、WSL19/19 0warnings。未注入真实D3D设备移除故障；未自动启用或接入Shell默认backend。
+
+
+### 链式自动CPU回退（新 Goal Round8）
+
+- 新增 `saturationExposureWithFallback`：GPU双算子链成功usedGpu=true；恢复类错误回退CPU暂存：逐像素 sat::apply(settings,row) 后 double exp2(ev)乘法并一次提交；取消/超时周期检查不写部分输出，invalid不回退。
+- stub验证CPU链回退usedGpu=false、结果与 sat 后×2 位一致、预取消不写；Windows GTX1070硬件验证auto链GPU成功usedGpu=true并与CPU ref*2容差0.1对齐。Win ON24/24 0warnings、WSL19/19 0warnings；captraw-libs远端run50742158303六jobs全success。仍无真实设备移除注入、链式回退在产品中的自动路由。
