@@ -1964,3 +1964,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### chmixer fallback GPU 成功路径验证（新 Goal Round24）
 
 - Windows provider smoke新增`chmixerRgbaf32WithFallback`真实GPU路径：`usedGpu=true`、矩阵/负clamp/NaN/alpha结果与直接`chmixerRgbaf32`一致；非有限矩阵返回InvalidArgument、usedGpu=false且不写。与Round23 WSL CPU回退路径共同覆盖两端。GTX1070运行pixels=4097 bad=0 rc0，build0warnings；总CHECK仍82,076（新增断言return码）。同时修正README一处`cmyapply`拼写。
+
+
+### chmixer DSO 自动回退集成（新 Goal Round25）
+
+- `captraw_chmixer_d3d11_module`在共享Session `chmixerSession`返回可恢复错误（UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed）时调用已验证的`chmixerRgbaf32WithFallback`；DeviceLost/DeviceError先销毁共享Session槽，fallback自带CPU暂存并在最终取消/超时检查后提交；Cancelled/InvalidArgument等直接映射不回退。此前smoke仅覆盖正常GPU路径（53checks/0fail、0warnings）；设备丢失/错误自动回退分支尚未注入真实故障，仅结构性集成，不宣称已硬件故障验证。

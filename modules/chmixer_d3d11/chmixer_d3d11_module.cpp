@@ -215,11 +215,28 @@ captraw_status execute(void*, const captraw_execute_request* req) {
         std::lock_guard<std::mutex> lock(gpu->mutex);
         s = gpu->ensure();
         if (s != CAPTRAW_OK) return s;
-        const auto gs = captraw::d3d11::chmixerSession(
+        auto gs = captraw::d3d11::chmixerSession(
             gpu->session, &matrix.m[0][0], packedIn.data(), packedOut.data(),
             pixels, 0u, &cancel_adapter,
             const_cast<captraw_cancel_token*>(req->cancel));
-        if (gs != captraw::d3d11::Status::Ok) return map_status(gs);
+        if (gs != captraw::d3d11::Status::Ok) {
+            using S = captraw::d3d11::Status;
+            const bool recoverable = gs == S::UnsupportedPlatform ||
+                gs == S::Unavailable || gs == S::DeviceLost ||
+                gs == S::DeviceError || gs == S::BudgetExceeded ||
+                gs == S::AllocationFailed;
+            if (!recoverable) return map_status(gs);
+            if (gs == S::DeviceLost || gs == S::DeviceError) {
+                captraw::d3d11::destroySession(gpu->session);
+                gpu->session = nullptr;
+            }
+            bool usedGpu = false;
+            const auto fallback = captraw::d3d11::chmixerRgbaf32WithFallback(
+                &matrix.m[0][0], packedIn.data(), packedOut.data(), pixels,
+                0u, &cancel_adapter,
+                const_cast<captraw_cancel_token*>(req->cancel), &usedGpu);
+            if (fallback != captraw::d3d11::Status::Ok) return map_status(fallback);
+        }
         if (captraw_cancel_requested(req->cancel) != 0) return CAPTRAW_ERR_CANCELLED;
         for (std::uint64_t row = 0; row < rows; ++row) {
             std::uint8_t* dst = outBase + (oy + row) * out.row_stride_bytes + ox * kRgbBytes;
