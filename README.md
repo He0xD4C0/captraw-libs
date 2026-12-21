@@ -1835,3 +1835,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### Round 2（2026-12-21）：D3D11 backend ABI 增量
 
 - `module.h` 新增 `CAPTRAW_BACKEND_D3D11=3`、`CAPTRAW_BACKEND_FLAG_D3D11=0x4`；既有 UNKNOWN/CPU/VULKAN 数值与 ABI major 不变。`internal.hpp` backend_is_known 与 `module.cpp` known_backends 接受 D3D11；通用 CPU 执行器仍拒绝 D3D11（UNSUPPORTED_BACKEND）。kernel smoke 292→295 checks（manifest flag接受、descriptor校验通过、serial执行拒绝），MSVC全量18/18 0 warnings，总77,719。D3D11 生产模块/通用后端尚未实现。
+
+
+### Round 3：D3D11 硬件验收门槛 CTest
+
+- CMake 选项 `CAPTRAW_ENABLE_HARDWARE_GPU_TESTS`（默认 OFF）；ON 且 `BUILD_TESTING` 时注册 `captraw_d3d11_saturation_hardware`，脚本 `tests/d3d11_saturation_threshold_check.cmake` 先运行 `--elements 4097 --iterations 1 --json` 验证非对齐像素正确性（0 mismatch/ok true），再运行 `--elements 1048576 --iterations 21 --require-threshold --json` 验证 rc0、0 mismatch、thresholdPassed true、backend d3d11/cs_5_0/required 1.5。默认 OFF避免无硬件CI假通过。
+- 修正该目标的 CMake 顺序使 `${CAPTRAW_KERNEL_WARNINGS}` 已定义；MSVC `/W4 /permissive-` 重编0 warnings，开启选项实跑该 CTest **1/1 Passed（1.14s）**。

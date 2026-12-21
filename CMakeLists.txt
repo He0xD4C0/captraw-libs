@@ -40,6 +40,18 @@ if(BUILD_SHARED_LIBS)
     )
 endif()
 
+if(MSVC)
+    set(CAPTRAW_KERNEL_WARNINGS /W4 /permissive-)
+else()
+    set(CAPTRAW_KERNEL_WARNINGS -Wall -Wextra -Wpedantic)
+endif()
+
+# Real hardware GPU acceptance is opt-in: default CI/software machines must
+# not turn a skipped/unavailable GPU into a pass. Enable explicitly on the
+# GTX 1070 target workstation (or another real D3D11 hardware machine).
+option(CAPTRAW_ENABLE_HARDWARE_GPU_TESTS
+       "Register real hardware GPU pilot acceptance tests" OFF)
+
 # Windows D3D11 Compute Shader legacy-GPU pilot (no external runtime).
 if(WIN32)
     add_executable(captraw_d3d11_saturation_pilot
@@ -56,13 +68,16 @@ if(WIN32)
     target_compile_options(captraw_d3d11_saturation_pilot PRIVATE
         ${CAPTRAW_KERNEL_WARNINGS}
     )
+    if(BUILD_TESTING AND CAPTRAW_ENABLE_HARDWARE_GPU_TESTS)
+        add_test(NAME captraw_d3d11_saturation_hardware
+            COMMAND "${CMAKE_COMMAND}"
+                "-DPILOT=$<TARGET_FILE:captraw_d3d11_saturation_pilot>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/d3d11_saturation_threshold_check.cmake"
+        )
+    endif()
 endif()
 
-if(MSVC)
-    set(CAPTRAW_KERNEL_WARNINGS /W4 /permissive-)
-else()
-    set(CAPTRAW_KERNEL_WARNINGS -Wall -Wextra -Wpedantic)
-endif()
+
 target_compile_options(captraw_kernel PRIVATE ${CAPTRAW_KERNEL_WARNINGS})
 if(CMAKE_DL_LIBS)
     target_link_libraries(captraw_kernel PRIVATE ${CMAKE_DL_LIBS})
