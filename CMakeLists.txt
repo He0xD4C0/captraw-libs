@@ -74,6 +74,16 @@ if(WIN32)
                 "-DPILOT=$<TARGET_FILE:captraw_d3d11_saturation_pilot>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/d3d11_saturation_threshold_check.cmake"
         )
+        add_executable(captraw_d3d11_saturation_provider_smoke
+            tests/d3d11_saturation_provider_smoke.cpp)
+        target_link_libraries(captraw_d3d11_saturation_provider_smoke PRIVATE
+            captraw_d3d11)
+        set_target_properties(captraw_d3d11_saturation_provider_smoke PROPERTIES
+            CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+        target_compile_options(captraw_d3d11_saturation_provider_smoke PRIVATE
+            ${CAPTRAW_KERNEL_WARNINGS})
+        add_test(NAME captraw_d3d11_saturation_provider_hardware
+            COMMAND captraw_d3d11_saturation_provider_smoke)
     endif()
 endif()
 
@@ -81,6 +91,24 @@ endif()
 target_compile_options(captraw_kernel PRIVATE ${CAPTRAW_KERNEL_WARNINGS})
 if(CMAKE_DL_LIBS)
     target_link_libraries(captraw_kernel PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+# Pure C++17 DCP metadata reader adapted from fixed ART source. It is always a
+# Portable D3D11 saturation provider: Windows hardware compute; other
+# platforms compile the deterministic UnsupportedPlatform stub.
+add_library(captraw_d3d11 STATIC src/d3d11_saturation.cpp)
+target_include_directories(captraw_d3d11 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+set_target_properties(captraw_d3d11 PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON
+)
+target_compile_options(captraw_d3d11 PRIVATE ${CAPTRAW_KERNEL_WARNINGS})
+if(WIN32)
+    target_link_libraries(captraw_d3d11 PUBLIC captraw_saturation d3d11 d3dcompiler dxgi)
+else()
+    target_link_libraries(captraw_d3d11 PUBLIC captraw_saturation)
 endif()
 
 # Pure C++17 DCP metadata reader adapted from fixed ART source. It is always a

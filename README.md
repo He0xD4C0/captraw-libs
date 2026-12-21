@@ -1847,3 +1847,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - `d3d11_saturation_threshold_check.cmake` 改为连续3次 1M/21 `--require-threshold --json` 每次都必须 rc0/0 mismatch/oktrue/thresholdPassedtrue/cs_5_0/required1.5；4097非对齐smoke保留。
 - 本机GTX1070 MSVC开启硬件选项实跑 CTest 1/1通过、编译0 warnings。三次 maxAbsError均0.0234375、mismatch0；speedup P50/P95：18.3943×/16.3044×、18.4380×/16.3590×、18.8847×/17.9935×；CPU P50约30.18–30.38ms，GPU P50约1.61–1.64ms。连续无门槛抖动。仍pilot非生产后端。
+
+
+### Round 6：可复用 `captraw_d3d11` 静态 provider
+
+- `include/captraw/d3d11.hpp` + `src/d3d11_saturation.cpp` + CMake static `captraw_d3d11`：`captraw::d3d11::saturationRgbaf32(input, output, pixels, Settings)`；Windows hardware D3D11/SM5.0，全平台编译（非Windows返回UnsupportedPlatform），参数校验null/zero/NaN/Inf/重叠指针InvalidArgument（重叠检查仅做基础区间，不做整数溢出完整证明）。每次调用创建资源，是正确性 API 非性能后端；未做ROI/cancel/fallback/module。
+- `tests/d3d11_saturation_provider_smoke.cpp` 仅 WIN32+CAPTRAW_ENABLE_HARDWARE_GPU_TESTS 时构建/CTest：4097像素、alpha0.25..6.25、VS CPU `sat::apply` 容差0.25，GPU对照bad=0、输出alpha一致；参数错误分支通过。本机 MSVC /W4 0 warnings、CTest 1/1通过。
