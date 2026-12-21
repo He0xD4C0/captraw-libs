@@ -331,6 +331,28 @@ int main() {
                 session, in.data(), tripleOut.data(), count, settings,
                 captraw::sat::kSrgbDefaultLuminance, matrix, 16.1f) !=
                 S::InvalidArgument || tripleOut[0] != 777.0f) return 110;
+        bool usedGpu = false;
+        std::fill(tripleOut.begin(), tripleOut.end(), 777.0f);
+        if (captraw::d3d11::saturationChmixerExposureWithFallback(
+                in.data(), tripleOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, matrix, 1.0f, 0u, nullptr,
+                nullptr, &usedGpu) != S::Ok || !usedGpu) return 111;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            float r = ref[i * 4u], g = ref[i * 4u + 1u], b = ref[i * 4u + 2u];
+            captraw::chmixer::applyChannelMixerRgb(m, r, g, b);
+            r *= 2.0f; g *= 2.0f; b *= 2.0f;
+            if (std::fabs(tripleOut[i * 4u] - r) > 0.1f ||
+                std::fabs(tripleOut[i * 4u + 1u] - g) > 0.1f ||
+                std::fabs(tripleOut[i * 4u + 2u] - b) > 0.1f) return 112;
+            if (tripleOut[i * 4u + 3u] != ref[i * 4u + 3u]) return 113;
+        }
+        std::fill(tripleOut.begin(), tripleOut.end(), 777.0f);
+        usedGpu = true;
+        if (captraw::d3d11::saturationChmixerExposureWithFallback(
+                in.data(), tripleOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, matrix, 16.1f, 0u, nullptr,
+                nullptr, &usedGpu) != S::InvalidArgument || usedGpu ||
+            tripleOut[0] != 777.0f) return 114;
     }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||

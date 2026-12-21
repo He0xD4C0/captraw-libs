@@ -121,6 +121,21 @@ int main() {
             in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
             chainMatrix, 1u, slowCancel, nullptr, &usedGpu) != S::Timeout ||
         usedGpu || fallbackOut[0] != 777.0f) return 23;
+    usedGpu = true;
+    if (captraw::d3d11::saturationChmixerExposureWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            chainMatrix, 1.0f, 0u, nullptr, nullptr, &usedGpu) != S::Ok ||
+        usedGpu) return 24;
+    const float er2 = static_cast<float>(static_cast<double>(er) * 2.0);
+    const float eg2 = static_cast<float>(static_cast<double>(eg) * 2.0);
+    const float eb2 = static_cast<float>(static_cast<double>(eb) * 2.0);
+    if (fallbackOut[0] != er2 || fallbackOut[1] != eg2 ||
+        fallbackOut[2] != eb2 || fallbackOut[3] != in[3]) return 25;
+    usedGpu = true;
+    if (captraw::d3d11::saturationChmixerExposureWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            chainMatrix, 16.1f, 0u, nullptr, nullptr, &usedGpu) !=
+            S::InvalidArgument || usedGpu || fallbackOut[0] != er2) return 26;
     std::printf("captraw_d3d11_saturation_stub_smoke: ok\n");
     return 0;
 }

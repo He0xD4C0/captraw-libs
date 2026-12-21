@@ -2023,3 +2023,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - Session增mid SRV（mid原buffer已bind SHADER_RESOURCE，不增buffer/内存统计不变）；新增`saturationChmixerExposureSession`：一次上传→saturation写output→chmixer读outputSrv写mid→exposure读midSrv回写output→一次读回。有限row/matrix/ev[-16,16]、alpha保留、取消/超时/DeviceLost/预算与最终提交同既有合同。
 - GTX1070 provider smoke新增4097像素三链：CPU参考sat::apply→applyChannelMixerRgb→×2，RGB容差0.1、alpha精确、非法EV不写：bad=0 rc0 build0warnings；WSL全量19/19 0warnings；总CHECK82,160。未增benchmark/性能门/CPU fallback/DSO封装，仍opt-in。
+
+
+### 三算子链 CPU回退（新 Goal Round45）
+
+- 新增`saturationChmixerExposureWithFallback`：GPU三链成功usedGpu=true；恢复类错误回退CPU暂存逐像素sat::apply→applyChannelMixerRgb→double×exp2(ev)转float，最终取消/超时通过才一次memcpy；InvalidArgument/Cancelled/Timeout不回退。
+- WSL stub验证Unsupported→CPU回退usedGpu=false、结果与CPU权威位一致、alpha保留、非法EV不回退不写；Windows GTX1070 provider smoke验证GPU成功usedGpu=true对照CPU参考tol0.1/alpha，非法EV usedGpu=false不写。Win4097 bad=0 rc0 0warnings，WSL19/19 0warnings；总CHECK82,160。未增bench/性能门/DSO组合/产品自动路由。
