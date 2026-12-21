@@ -1930,3 +1930,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 新增 `saturationExposureWithFallback`：GPU双算子链成功usedGpu=true；恢复类错误回退CPU暂存：逐像素 sat::apply(settings,row) 后 double exp2(ev)乘法并一次提交；取消/超时周期检查不写部分输出，invalid不回退。
 - stub验证CPU链回退usedGpu=false、结果与 sat 后×2 位一致、预取消不写；Windows GTX1070硬件验证auto链GPU成功usedGpu=true并与CPU ref*2容差0.1对齐。Win ON24/24 0warnings、WSL19/19 0warnings；captraw-libs远端run50742158303六jobs全success。仍无真实设备移除注入、链式回退在产品中的自动路由。
+
+
+### Exposure 单算子性能负结果（新 Goal Round9）
+
+- `d3d11_session_bench --exposure`（1M/21）真实GTX1070：0 mismatch/maxAbsError0（×2精确），CPU P50/P95 3.6453/7.2352ms，GPU 6.1902/6.5983ms，speedup P50 0.5889×/P95 1.0965×，thresholdPassed=false（exit8）；4097 smoke结果正确但GPU0.5238ms vs CPU0.0096ms。`--exposure`仅研究/正确性模式，未注册为门槛测试，不回退1.5×标准；说明线性乘法带宽/提交受限，不适合单独上GPU，双算子链收益来自算术重的saturation主导。

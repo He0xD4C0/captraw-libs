@@ -30,11 +30,12 @@ bool number(const char* s, std::uint32_t& out) {
 
 int main(int argc, char** argv) {
     std::uint32_t pixels = 4096u, iterations = 1u;
-    bool require = false, json = false, chain = false;
+    bool require = false, json = false, chain = false, exposure = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a(argv[i]);
         if (a == "--json") json = true;
         else if (a == "--chain") chain = true;
+        else if (a == "--exposure") exposure = true;
         else if (a == "--require-threshold") require = true;
         else if (a == "--elements" || a == "--iterations") {
             if (i + 1 >= argc) return 2;
@@ -44,7 +45,8 @@ int main(int argc, char** argv) {
         } else return 2;
     }
     if (pixels < 1u || pixels > 16777216u || iterations < 1u ||
-        iterations > 200u || (require && iterations < 20u)) return 2;
+        iterations > 200u || (require && iterations < 20u) ||
+        (chain && exposure)) return 2;
     captraw::d3d11::Session* session = nullptr;
     auto st = captraw::d3d11::createSession(&session);
     if (st != captraw::d3d11::Status::Ok) return 3;
@@ -65,6 +67,12 @@ int main(int argc, char** argv) {
             cpu[i * 4u + 1u] = input[i * 4u + 1u];
             cpu[i * 4u + 2u] = input[i * 4u + 2u];
             cpu[i * 4u + 3u] = input[i * 4u + 3u];
+            if (exposure) {
+                cpu[i * 4u] = static_cast<float>(static_cast<double>(cpu[i * 4u]) * 2.0);
+                cpu[i * 4u + 1u] = static_cast<float>(static_cast<double>(cpu[i * 4u + 1u]) * 2.0);
+                cpu[i * 4u + 2u] = static_cast<float>(static_cast<double>(cpu[i * 4u + 2u]) * 2.0);
+                continue;
+            }
             (void)captraw::sat::apply(cpu[i * 4u], cpu[i * 4u + 1u],
                                       cpu[i * 4u + 2u],
                                       captraw::sat::kSrgbDefaultLuminance,
@@ -77,6 +85,10 @@ int main(int argc, char** argv) {
         }
     };
     auto gpuRun = [&]() -> captraw::d3d11::Status {
+        if (exposure) {
+            return captraw::d3d11::exposureSession(
+                session, input.data(), gpu.data(), pixels, 1.0f);
+        }
         if (chain) {
             return captraw::d3d11::saturationExposureSession(
                 session, input.data(), gpu.data(), pixels, settings,
@@ -133,7 +145,8 @@ int main(int argc, char** argv) {
             "\"gpuP95Milliseconds\":%.9g,\"speedupP50\":%.9g,"
             "\"speedupP95\":%.9g,\"requiredSpeedup\":1.5,"
             "\"thresholdPassed\":%s,\"ok\":%s}\n",
-            chain ? "session-chain-e2e" : "session-e2e",
+            exposure ? "session-exposure-e2e" :
+                (chain ? "session-chain-e2e" : "session-e2e"),
             pixels, iterations, captraw::d3d11::sessionCapacityPixels(session),
             static_cast<unsigned long long>(mismatches), maxError, c50, c95,
             g50, g95, sp50, sp95, passed ? "true" : "false",
