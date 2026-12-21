@@ -1985,3 +1985,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### chmixer 单算子性能研究负结果（新 Goal Round31）
 
 - `d3d11_session_bench --chmixer`（矩阵固定0.5/0.25二进分数，CPU权威applyChannelMixerRgb、GPU chmixerSession持久Session端到端）：GTX1070当前外部GPU47%占用下1M/21，0 mismatch/maxAbs0，CPU P50/P95 3.1509/3.9358ms，GPU 8.3065/12.8758ms，speedup P50 0.3793×/P95 0.3057×，thresholdPassed=false（非require rc0）。只作研究模式，与exposure类似矩阵轻量算子受上传读回/带宽/提交开销主导，不适合独立默认上GPU；环境有外部负载，不定性为空闲精确性能门。未注册通过CMake门槛/未放宽标准。
+
+
+### saturation→chmixer 链式benchmark模式（新 Goal Round32）
+
+- `d3d11_session_bench --chain-chmixer`：CPU sat::apply后applyChannelMixerRgb固定矩阵，GPU saturationChmixerSession端到端（1M/21）。当前外部GPU98%占用下运行0 mismatch/maxAbs0.01171875、ok=true、implementation session-chain-chmixer-e2e；被严重抢占时CPU P50/P95 34.1383/94.4037ms vs GPU128.5443/144.4887ms，speedup0.2656×/0.6534× thresholdPassed=false。仅模式正确性/竞争环境观察，不作为该链空闲本征性能或门槛结论，未注册CMake性能门；build0warnings。

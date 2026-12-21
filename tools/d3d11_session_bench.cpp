@@ -31,13 +31,14 @@ bool number(const char* s, std::uint32_t& out) {
 
 int main(int argc, char** argv) {
     std::uint32_t pixels = 4096u, iterations = 1u;
-    bool require = false, json = false, chain = false, exposure = false, chmixer = false;
+    bool require = false, json = false, chain = false, exposure = false, chmixer = false, chainChmixer = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a(argv[i]);
         if (a == "--json") json = true;
         else if (a == "--chain") chain = true;
         else if (a == "--exposure") exposure = true;
         else if (a == "--chmixer") chmixer = true;
+        else if (a == "--chain-chmixer") chainChmixer = true;
         else if (a == "--require-threshold") require = true;
         else if (a == "--elements" || a == "--iterations") {
             if (i + 1 >= argc) return 2;
@@ -49,7 +50,7 @@ int main(int argc, char** argv) {
     if (pixels < 1u || pixels > 16777216u || iterations < 1u ||
         iterations > 200u || (require && iterations < 20u) ||
         static_cast<int>(chain) + static_cast<int>(exposure) +
-            static_cast<int>(chmixer) > 1) return 2;
+            static_cast<int>(chmixer) + static_cast<int>(chainChmixer) > 1) return 2;
     captraw::d3d11::Session* session = nullptr;
     auto st = captraw::d3d11::createSession(&session);
     if (st != captraw::d3d11::Status::Ok) return 3;
@@ -95,6 +96,10 @@ int main(int argc, char** argv) {
                 cpu[i * 4u + 1u] *= 2.0f;
                 cpu[i * 4u + 2u] *= 2.0f;
             }
+            if (chainChmixer) {
+                captraw::chmixer::applyChannelMixerRgb(
+                    benchMat, cpu[i * 4u], cpu[i * 4u + 1u], cpu[i * 4u + 2u]);
+            }
         }
     };
     auto gpuRun = [&]() -> captraw::d3d11::Status {
@@ -105,6 +110,11 @@ int main(int argc, char** argv) {
         if (chmixer) {
             return captraw::d3d11::chmixerSession(session, benchMatrix, input.data(),
                                                    gpu.data(), pixels);
+        }
+        if (chainChmixer) {
+            return captraw::d3d11::saturationChmixerSession(
+                session, input.data(), gpu.data(), pixels, settings,
+                captraw::sat::kSrgbDefaultLuminance, benchMatrix);
         }
         if (chain) {
             return captraw::d3d11::saturationExposureSession(
@@ -164,7 +174,8 @@ int main(int argc, char** argv) {
             "\"thresholdPassed\":%s,\"ok\":%s}\n",
             exposure ? "session-exposure-e2e" :
                 (chmixer ? "session-chmixer-e2e" :
-                    (chain ? "session-chain-e2e" : "session-e2e")),
+                    (chainChmixer ? "session-chain-chmixer-e2e" :
+                        (chain ? "session-chain-e2e" : "session-e2e"))),
             pixels, iterations, captraw::d3d11::sessionCapacityPixels(session),
             static_cast<unsigned long long>(mismatches), maxError, c50, c95,
             g50, g95, sp50, sp95, passed ? "true" : "false",
