@@ -84,6 +84,19 @@ if(WIN32)
             ${CAPTRAW_KERNEL_WARNINGS})
         add_test(NAME captraw_d3d11_saturation_provider_hardware
             COMMAND captraw_d3d11_saturation_provider_smoke)
+        add_executable(captraw_d3d11_session_bench
+            tools/d3d11_session_bench.cpp)
+        target_link_libraries(captraw_d3d11_session_bench PRIVATE
+            captraw_d3d11)
+        set_target_properties(captraw_d3d11_session_bench PROPERTIES
+            CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+        target_compile_options(captraw_d3d11_session_bench PRIVATE
+            ${CAPTRAW_KERNEL_WARNINGS})
+        add_test(NAME captraw_d3d11_session_hardware
+            COMMAND "${CMAKE_COMMAND}"
+                "-DPILOT=$<TARGET_FILE:captraw_d3d11_session_bench>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/d3d11_saturation_threshold_check.cmake"
+        )
     endif()
 elseif(BUILD_TESTING)
     add_executable(captraw_d3d11_saturation_stub_smoke

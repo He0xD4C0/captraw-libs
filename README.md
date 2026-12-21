@@ -1877,3 +1877,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 - `captraw::d3d11` 新增 opaque `Session`、`SessionOptions{maxBufferBytes}`、`createSession/destroySession/sessionCapacityPixels/saturationSession`；Status 新增 `BudgetExceeded=7`、`AllocationFailed=8`。默认每 buffer 上限 256 MiB，显式必须为 16 字节倍数且 [16B,1GiB]；非 Windows createSession 返回 UnsupportedPlatform。
 - Session 复用 hardware device/context/shader/cb/input/output/staging/SRV/UAV；第一次请求按最小 65536 像素或 maxBuffer 容量起步按需翻倍，失败保留旧资源/容量；input Dynamic map WRITE_DISCARD，output/staging CopyResource/Map；会话调用串行非线程安全。取消/超时是任务边界（输入 finite 扫描不计时、Dispatch 不抢占），取消不复制输出；全零 settings 在确保预算之前 memcpy。
 - `saturationRgbaf32Ex` 一次性调用也走创建/销毁默认会话；`saturationRgbaf32` 不变。原有 provider smoke 扩展会话复用两次比对、容量增长、maxBufferBytes=64px 上限/65px BudgetExceeded输出不变、同预算零设置identity、无效 options与null参数；GTX1070硬件CTest通过bad=0、MSVC /W4 0 warnings；WSL GCC全量19/19 0 warnings。仍非模块/统一后端/持久性能基准。
+
+
+### 会话端到端吞吐 gate（新 Goal Round28 续）
+
+- 新 `tools/d3d11_session_bench.cpp`（仅WIN32硬件选项构建 `captraw_d3d11_session_bench`）用持久Session每次调用包含输入Map上传、GPU compute、输出CopyResource/Map读回；参数 `--elements/--iterations/--require-threshold/--json`，输出含 implementation=session-e2e/capacityPixels。
+- 复用可选硬件脚本注册 `captraw_d3d11_session_hardware`（4097 smoke + 连续3次1M/21阈值）；GTX1070实跑3/3通过、0 mismatch/maxAbs0.0234375、MSVC0warnings：CPU P50/P95分别29.5266/30.2979、29.6344/34.6313、29.6239/30.6883ms；GPU 7.8514/8.4213、8.3006/9.3057、8.3101/10.952ms；speedup P50 3.7607×/3.5702×/3.5648×，P95 3.5978×/3.7215×/2.8021×。相比常驻pilot 16–19×，每帧上传读回开销已量化；仍远高1.5×。此为单算子端到端正确性/吞吐gate，不是Shell产品链路或多算子链/预算压力验收。
