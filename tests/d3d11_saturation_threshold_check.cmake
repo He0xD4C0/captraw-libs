@@ -18,26 +18,29 @@ if(NOT smoke_out MATCHES "\"mismatches\":0" OR
   message(FATAL_ERROR "D3D11 odd-size smoke bad output: ${smoke_out}")
 endif()
 
-execute_process(
-  COMMAND "${PILOT}" --elements 1048576 --iterations 21
-          --require-threshold --json
-  OUTPUT_VARIABLE out
-  ERROR_VARIABLE err
-  RESULT_VARIABLE rc
-)
-if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "D3D11 threshold failed rc=${rc}: ${err}${out}")
-endif()
-if(NOT err STREQUAL "")
-  message(FATAL_ERROR "D3D11 pilot wrote stderr: ${err}")
-endif()
-if(NOT out MATCHES "\"mismatches\":0" OR
-   NOT out MATCHES "\"ok\":true" OR
-   NOT out MATCHES "\"thresholdPassed\":true")
-  message(FATAL_ERROR "D3D11 threshold not passed: ${out}")
-endif()
-if(NOT out MATCHES "\"backend\":\"d3d11\"" OR
-   NOT out MATCHES "\"shaderModel\":\"cs_5_0\"" OR
-   NOT out MATCHES "\"requiredSpeedup\":1.5")
-  message(FATAL_ERROR "D3D11 threshold report missing identity: ${out}")
-endif()
+foreach(run IN ITEMS 1 2 3)
+  execute_process(
+    COMMAND "${PILOT}" --elements 1048576 --iterations 21
+            --require-threshold --json
+    OUTPUT_VARIABLE out
+    ERROR_VARIABLE err
+    RESULT_VARIABLE rc
+  )
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "D3D11 threshold run ${run} failed rc=${rc}: ${err}${out}")
+  endif()
+  if(NOT err STREQUAL "")
+    message(FATAL_ERROR "D3D11 threshold run ${run} wrote stderr: ${err}")
+  endif()
+  if(NOT out MATCHES "\"mismatches\":0" OR
+     NOT out MATCHES "\"ok\":true" OR
+     NOT out MATCHES "\"thresholdPassed\":true")
+    message(FATAL_ERROR "D3D11 threshold run ${run} not passed: ${out}")
+  endif()
+  if(NOT out MATCHES "\"backend\":\"d3d11\"" OR
+     NOT out MATCHES "\"shaderModel\":\"cs_5_0\"" OR
+     NOT out MATCHES "\"requiredSpeedup\":1.5")
+    message(FATAL_ERROR "D3D11 threshold run ${run} missing identity: ${out}")
+  endif()
+  message(STATUS "D3D11 threshold run ${run}: ${out}")
+endforeach()

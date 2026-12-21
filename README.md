@@ -1841,3 +1841,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - CMake 选项 `CAPTRAW_ENABLE_HARDWARE_GPU_TESTS`（默认 OFF）；ON 且 `BUILD_TESTING` 时注册 `captraw_d3d11_saturation_hardware`，脚本 `tests/d3d11_saturation_threshold_check.cmake` 先运行 `--elements 4097 --iterations 1 --json` 验证非对齐像素正确性（0 mismatch/ok true），再运行 `--elements 1048576 --iterations 21 --require-threshold --json` 验证 rc0、0 mismatch、thresholdPassed true、backend d3d11/cs_5_0/required 1.5。默认 OFF避免无硬件CI假通过。
 - 修正该目标的 CMake 顺序使 `${CAPTRAW_KERNEL_WARNINGS}` 已定义；MSVC `/W4 /permissive-` 重编0 warnings，开启选项实跑该 CTest **1/1 Passed（1.14s）**。
+
+
+### Round 5：D3D11 阈值连续三次稳定性
+
+- `d3d11_saturation_threshold_check.cmake` 改为连续3次 1M/21 `--require-threshold --json` 每次都必须 rc0/0 mismatch/oktrue/thresholdPassedtrue/cs_5_0/required1.5；4097非对齐smoke保留。
+- 本机GTX1070 MSVC开启硬件选项实跑 CTest 1/1通过、编译0 warnings。三次 maxAbsError均0.0234375、mismatch0；speedup P50/P95：18.3943×/16.3044×、18.4380×/16.3590×、18.8847×/17.9935×；CPU P50约30.18–30.38ms，GPU P50约1.61–1.64ms。连续无门槛抖动。仍pilot非生产后端。
