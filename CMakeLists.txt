@@ -40,6 +40,24 @@ if(BUILD_SHARED_LIBS)
     )
 endif()
 
+# Windows D3D11 Compute Shader legacy-GPU pilot (no external runtime).
+if(WIN32)
+    add_executable(captraw_d3d11_saturation_pilot
+        tools/d3d11_saturation_pilot.cpp
+    )
+    target_link_libraries(captraw_d3d11_saturation_pilot PRIVATE
+        captraw_saturation d3d11 d3dcompiler dxgi
+    )
+    set_target_properties(captraw_d3d11_saturation_pilot PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_options(captraw_d3d11_saturation_pilot PRIVATE
+        ${CAPTRAW_KERNEL_WARNINGS}
+    )
+endif()
+
 if(MSVC)
     set(CAPTRAW_KERNEL_WARNINGS /W4 /permissive-)
 else()
