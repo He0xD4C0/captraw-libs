@@ -1941,3 +1941,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 同一持久Session增chmixer shader与64B cbuffer（float4 rows[3]+count），`chmixerSession/chmixerRgbaf32` 接受row-major有限3x3矩阵：RGB混合逐分量`<0?0:result`（负值clamp、无上限、NaN传播、alpha保留、-0保留），复用上传/输出/staging/预算/取消/超时/DeviceLost；矩阵构建（RGB/primaries chroma模式）仍由CPU权威buildChannelMixerMatrix完成，GPU只执行已构建矩阵，暂不提供DSO/CPU fallback/独立性能门槛。
 - 修正：HLSL cbuffer float数组按16B寄存器步长导致错值，改为float4 rows[3]与C++行pad填充后通过。真实GTX1070 provider smoke扩展矩阵混合/负clamp/alpha/NaN/非法矩阵拒绝/一次入口，pixels=4097 bad=0 rc0 0warnings。全量ON尝试时外部GPU占用97%导致既有性能门全失败（未放宽门槛/未声称通过）。
+
+
+### D3D11 chmixer 按需模块与smoke（新 Goal Round21）
+
+- 新WIN32 DSO `captraw_chmixer_d3d11_module`（module `captraw.modules.chmixer.d3d11` v1、operator `captraw.chmixer` backend D3D11），链接captraw_kernel/captraw_d3d11/captraw_chmixer。0/40/64字节参数解码与`buildChannelMixerMatrix`均复用CPU权威；GPU共享Session执行矩阵、ROI/stride/padding/overlap/in-place/取消/DeviceLost/shutdown同既有模块。无效mode/长度/越界系数/非有限矩阵拒绝且不写。primaries/chroma解码与构建委托CPU但本轮smoke仅验证0/40字节路径。
+- `captraw_d3d11_chmixer_module_hardware`：真实GTX1070加载descriptor/backend、40字节矩阵混合负clamp/padding、0字节默认identity clamp、非法参数不写、null request、卸载重载，**37 checks/0fail**；MSVC build 0warnings，WSL全量19/19 0warnings，总CAPTRAW_CHECK82,060。未注册性能门/未默认启用；外部GPU占用约98%期间未重跑全量ON性能门。

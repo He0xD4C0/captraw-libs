@@ -416,6 +416,15 @@ if(WIN32)
         PREFIX "" OUTPUT_NAME "captraw_exposure_d3d11_module")
     target_compile_options(captraw_exposure_d3d11_module PRIVATE
         ${CAPTRAW_KERNEL_WARNINGS})
+    add_library(captraw_chmixer_d3d11_module SHARED
+        modules/chmixer_d3d11/chmixer_d3d11_module.cpp)
+    target_link_libraries(captraw_chmixer_d3d11_module PRIVATE
+        captraw_kernel captraw_d3d11 captraw_chmixer)
+    set_target_properties(captraw_chmixer_d3d11_module PROPERTIES
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+        PREFIX "" OUTPUT_NAME "captraw_chmixer_d3d11_module")
+    target_compile_options(captraw_chmixer_d3d11_module PRIVATE
+        ${CAPTRAW_KERNEL_WARNINGS})
     if(BUILD_TESTING AND CAPTRAW_ENABLE_HARDWARE_GPU_TESTS)
         add_executable(captraw_d3d11_saturation_module_smoke
             tests/d3d11_saturation_module_smoke.cpp)
@@ -439,6 +448,16 @@ if(WIN32)
         add_test(NAME captraw_d3d11_exposure_module_hardware
             COMMAND captraw_d3d11_exposure_module_smoke
                 $<TARGET_FILE:captraw_exposure_d3d11_module>)
+        add_executable(captraw_d3d11_chmixer_module_smoke
+            tests/d3d11_chmixer_module_smoke.cpp)
+        target_link_libraries(captraw_d3d11_chmixer_module_smoke PRIVATE captraw_kernel)
+        set_target_properties(captraw_d3d11_chmixer_module_smoke PROPERTIES
+            CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+        target_compile_options(captraw_d3d11_chmixer_module_smoke PRIVATE
+            ${CAPTRAW_KERNEL_WARNINGS})
+        add_test(NAME captraw_d3d11_chmixer_module_hardware
+            COMMAND captraw_d3d11_chmixer_module_smoke
+                $<TARGET_FILE:captraw_chmixer_d3d11_module>)
     endif()
 endif()
 
