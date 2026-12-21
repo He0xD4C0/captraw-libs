@@ -35,6 +35,24 @@ int main() {
     if (captraw::d3d11::saturationRgbaf32(in.data(), in.data() + 1, count - 1u, settings) != S::InvalidArgument) return 3;
     if (captraw::d3d11::saturationRgbaf32(in.data(), out.data(), count,
             {std::numeric_limits<float>::quiet_NaN(), 20.0f}) != S::InvalidArgument) return 4;
+    std::vector<float> badInput = in;
+    badInput[17u] = std::numeric_limits<float>::infinity();
+    std::fill(out.begin(), out.end(), 777.0f);
+    if (captraw::d3d11::saturationRgbaf32(badInput.data(), out.data(), count, settings) != S::InvalidArgument) return 16;
+    if (out[0] != 777.0f) return 17;
+    std::vector<float> identityInput(count * 4u);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        identityInput[i * 4u] = -5.0f - static_cast<float>(i % 3u);
+        identityInput[i * 4u + 1u] = 0.0f;
+        identityInput[i * 4u + 2u] = 1.0f / 131072.0f;
+        identityInput[i * 4u + 3u] = -300.0f;
+    }
+    std::vector<float> identityOutput(count * 4u, 777.0f);
+    if (captraw::d3d11::saturationRgbaf32(identityInput.data(), identityOutput.data(),
+            count, {0.0f, 0.0f}) != S::Ok) return 18;
+    for (std::size_t i = 0; i < identityInput.size(); ++i) {
+        if (identityOutput[i] != identityInput[i]) return 19;
+    }
     if (captraw::d3d11::saturationRgbaf32(in.data(), out.data(), count, settings) != S::Ok) return 5;
     int cancelCalls = 0;
     auto preCancel = [](void* data) -> std::int32_t {

@@ -33,6 +33,18 @@ Status saturationRgbaf32Ex(const float* input, float* output,
     const auto out1 = out0 + static_cast<std::uintptr_t>(pixels) * 16u;
     if (in1 < in0 || out1 < out0) return Status::InvalidArgument;
     if (in0 < out1 && out0 < in1) return Status::InvalidArgument;
+    for (std::uint32_t i = 0; i < pixels; ++i) {
+        if (!std::isfinite(input[i * 4u]) ||
+            !std::isfinite(input[i * 4u + 1u]) ||
+            !std::isfinite(input[i * 4u + 2u])) {
+            return Status::InvalidArgument;
+        }
+    }
+    if (settings.saturation == 0.0f && settings.vibrance == 0.0f) {
+        std::memcpy(output, input,
+                    static_cast<std::size_t>(pixels) * 4u * sizeof(float));
+        return Status::Ok;
+    }
     const auto started = std::chrono::steady_clock::now();
     auto interrupted = [&]() -> Status {
         if (isCancelled != nullptr && isCancelled(cancelUser) != 0)

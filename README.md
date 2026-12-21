@@ -1864,3 +1864,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### Round 8：D3D11 provider 非 Windows stub 编译与测试
 
 - 新非WIN32 CTest `captraw_d3d11_saturation_stub_smoke`：无效参数InvalidArgument、合法请求UnsupportedPlatform且输出不变、Ex预取消Cancelled且输出不变。WSL GCC 15 构建0 warnings、全量CTest **19/19**通过（新增测试无CAPTRAW_CHECK计数，总checks仍77,719）；Windows硬件provider留给可选硬件测试。
+
+
+### Round 9：D3D11 provider 对齐 CPU 边界语义
+
+- 修复两处与 `sat::apply` 不一致：provider 现在分配前检查全部像素 RGB finite，任一 NaN/Inf 返回InvalidArgument且不写output；settings.saturation==0&&vibrance==0时验证finite后直接memcpy，保留负通道/alpha/位精确不变（之前shader仍floor）。saturation/vibrance非零仍GPU compute；alpha不检查finite（CPU同语义忽略alpha）。
+- 硬件smoke新增Inf位置输出保持777拒绝、全零settings含负/极小值/alpha-300逐位identity校验；MSVC /W4 0 warnings、CTest硬件1/1通过、正常bad=0。非Windows stub合法非零仍Unsupported。
