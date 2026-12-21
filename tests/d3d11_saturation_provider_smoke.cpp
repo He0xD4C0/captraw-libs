@@ -85,6 +85,61 @@ int main() {
             if (!std::isfinite(a) || std::fabs(a - e) > 0.25f) ++bad;
         }
     }
+    using captraw::d3d11::Session;
+    using captraw::d3d11::SessionOptions;
+    if (captraw::d3d11::createSession(nullptr) != S::InvalidArgument) return 20;
+    Session* probe = reinterpret_cast<Session*>(1);
+    if (captraw::d3d11::createSession(&probe, SessionOptions{1u}) != S::InvalidArgument ||
+        probe != nullptr) return 21;
+    if (captraw::d3d11::createSession(&probe, SessionOptions{1025u}) != S::InvalidArgument) return 22;
+    if (captraw::d3d11::createSession(&probe, SessionOptions{(1ull << 30) + 16u}) != S::InvalidArgument) return 23;
+    Session* session = nullptr;
+    if (captraw::d3d11::createSession(&session) != S::Ok || session == nullptr) return 24;
+    if (captraw::d3d11::sessionCapacityPixels(session) != 0u) return 25;
+    std::vector<float> tinyOut(100u * 4u, 777.0f);
+    if (captraw::d3d11::saturationSession(session, in.data(), tinyOut.data(),
+                                           100u, settings) != S::Ok) return 26;
+    const std::uint32_t cap1 = captraw::d3d11::sessionCapacityPixels(session);
+    if (cap1 < 100u) return 27;
+    std::fill(out.begin(), out.end(), 777.0f);
+    if (captraw::d3d11::saturationSession(session, in.data(), out.data(),
+                                           count, settings) != S::Ok) return 28;
+    const std::uint32_t cap2 = captraw::d3d11::sessionCapacityPixels(session);
+    if (cap2 < count || cap2 < cap1) return 29;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        for (std::uint32_t c = 0; c < 3u; ++c) {
+            if (std::fabs(out[i * 4u + c] - ref[i * 4u + c]) > 0.25f) return 30;
+        }
+        if (out[i * 4u + 3u] != ref[i * 4u + 3u]) return 31;
+    }
+    std::fill(out.begin(), out.end(), 777.0f);
+    cancelCalls = 0;
+    if (captraw::d3d11::saturationSession(session, in.data(), out.data(),
+            count, settings, 0u, preCancel, &cancelCalls) != S::Cancelled ||
+        cancelCalls != 1 || out[0] != 777.0f) return 32;
+    Session* budget = nullptr;
+    if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
+        budget == nullptr) return 33;
+    std::vector<float> budgetOut(65u * 4u, 777.0f);
+    if (captraw::d3d11::saturationSession(budget, in.data(), budgetOut.data(),
+                                           64u, settings) != S::Ok) return 34;
+    if (captraw::d3d11::sessionCapacityPixels(budget) != 64u) return 35;
+    std::fill(budgetOut.begin(), budgetOut.end(), 777.0f);
+    if (captraw::d3d11::saturationSession(budget, in.data(), budgetOut.data(),
+                                           65u, settings) != S::BudgetExceeded) return 36;
+    if (captraw::d3d11::sessionCapacityPixels(budget) != 64u ||
+        budgetOut[0] != 777.0f) return 37;
+    if (captraw::d3d11::saturationSession(budget, identityInput.data(),
+            budgetOut.data(), 65u, {0.0f, 0.0f}) != S::Ok) return 38;
+    for (std::uint32_t i = 0; i < 65u * 4u; ++i) {
+        if (budgetOut[i] != identityInput[i]) return 39;
+    }
+    captraw::d3d11::destroySession(budget);
+    captraw::d3d11::destroySession(session);
+    captraw::d3d11::destroySession(nullptr);
+    if (captraw::d3d11::sessionCapacityPixels(nullptr) != 0u) return 40;
+    if (captraw::d3d11::saturationSession(nullptr, in.data(), out.data(),
+                                           count, settings) != S::InvalidArgument) return 41;
     std::printf("captraw_d3d11_saturation_provider_smoke: pixels=%u bad=%d\n", count, bad);
     return bad == 0 ? 0 : 7;
 }

@@ -4,7 +4,6 @@
 #define CAPTRAW_D3D11_HPP
 
 #include "captraw/saturation.hpp"
-
 #include <cstdint>
 
 namespace captraw::d3d11 {
@@ -17,32 +16,49 @@ enum class Status : std::uint8_t {
     DeviceError = 4,
     Cancelled = 5,
     Timeout = 6,
+    BudgetExceeded = 7,
+    AllocationFailed = 8,
 };
 
-// Cooperative cancellation callback: non-zero requests cancellation.
 using CancelCheck = std::int32_t (*)(void* user);
 
-// Extended entry with cooperative cancellation/timeout at task boundaries
-// (before device creation, before Dispatch, and after Map before copying
-// output). timeoutMilliseconds == 0 disables timeout. D3D11 compute dispatch
-// is not interrupted mid-kernel; cancellation after Map discards the readback
-// result without copying, but GPU work already submitted is not rolled back.
+struct Session;
+struct SessionOptions {
+    // Zero selects the default 256 MiB per-buffer cap. Explicit values must
+    // be multiples of 16 bytes in [16, 1 GiB]. The cap applies independently
+    // to input, output and staging buffers (two GPU buffers + host staging).
+    std::uint64_t maxBufferBytes = 0;
+};
+
+// Creates a persistent hardware D3D11 FL11.0 compute session. Session calls
+// are serial and not thread-safe. Non-Windows returns UnsupportedPlatform.
+Status createSession(Session** out,
+                     const SessionOptions& options = SessionOptions{}) noexcept;
+void destroySession(Session* session) noexcept;
+// Actual capacity of one reusable buffer in pixels (0 before first allocation).
+[[nodiscard]] std::uint32_t sessionCapacityPixels(const Session* session) noexcept;
+
+// Executes saturation/vibrance on RGBA32F pixels using the session's reusable
+// device resources. Input/output must not overlap. RGB must be finite; alpha
+// is ignored and preserved. All-zero settings copy input bit-exactly before
+// touching GPU resources. Cancellation is cooperative at task boundaries and
+// timeoutMilliseconds==0 disables timeout; GPU work is not preempted mid-kernel
+// and a cancelled/timed-out result is never copied to output.
+Status saturationSession(Session* session, const float* input, float* output,
+                         std::uint32_t pixels, const sat::Settings& settings,
+                         std::uint32_t timeoutMilliseconds = 0,
+                         CancelCheck isCancelled = nullptr,
+                         void* cancelUser = nullptr);
+
+// One-shot wrappers create and destroy a default session for non-identity
+// work. They are convenience/correctness APIs, not the resident benchmark.
 Status saturationRgbaf32Ex(const float* input, float* output,
                            std::uint32_t pixels,
                            const sat::Settings& settings,
                            std::uint32_t timeoutMilliseconds,
                            CancelCheck isCancelled, void* cancelUser);
-
-// Converts `pixels` RGBA32F pixels in place-compatible row-major input to
-// output using D3D11 Compute Shader 5.0 (Windows hardware D3D11 device only).
-// Alpha is preserved. settings must be finite; saturation/vibrance use the
-// same float32 formula and r=g=b floor as captraw::sat::apply with the fixed
-// sRGB luminance row. Output is independent of input; overlapping buffers are
-// rejected. This provider creates device resources per call (correctness API,
-// not the timed resident pilot).
 Status saturationRgbaf32(const float* input, float* output,
                          std::uint32_t pixels,
                          const sat::Settings& settings);
-
 } // namespace captraw::d3d11
 #endif

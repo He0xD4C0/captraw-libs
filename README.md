@@ -1870,3 +1870,10 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 修复两处与 `sat::apply` 不一致：provider 现在分配前检查全部像素 RGB finite，任一 NaN/Inf 返回InvalidArgument且不写output；settings.saturation==0&&vibrance==0时验证finite后直接memcpy，保留负通道/alpha/位精确不变（之前shader仍floor）。saturation/vibrance非零仍GPU compute；alpha不检查finite（CPU同语义忽略alpha）。
 - 硬件smoke新增Inf位置输出保持777拒绝、全零settings含负/极小值/alpha-300逐位identity校验；MSVC /W4 0 warnings、CTest硬件1/1通过、正常bad=0。非Windows stub合法非零仍Unsupported。
+
+
+### 持久 D3D11 会话与显存预算（新 Goal Round28）
+
+- `captraw::d3d11` 新增 opaque `Session`、`SessionOptions{maxBufferBytes}`、`createSession/destroySession/sessionCapacityPixels/saturationSession`；Status 新增 `BudgetExceeded=7`、`AllocationFailed=8`。默认每 buffer 上限 256 MiB，显式必须为 16 字节倍数且 [16B,1GiB]；非 Windows createSession 返回 UnsupportedPlatform。
+- Session 复用 hardware device/context/shader/cb/input/output/staging/SRV/UAV；第一次请求按最小 65536 像素或 maxBuffer 容量起步按需翻倍，失败保留旧资源/容量；input Dynamic map WRITE_DISCARD，output/staging CopyResource/Map；会话调用串行非线程安全。取消/超时是任务边界（输入 finite 扫描不计时、Dispatch 不抢占），取消不复制输出；全零 settings 在确保预算之前 memcpy。
+- `saturationRgbaf32Ex` 一次性调用也走创建/销毁默认会话；`saturationRgbaf32` 不变。原有 provider smoke 扩展会话复用两次比对、容量增长、maxBufferBytes=64px 上限/65px BudgetExceeded输出不变、同预算零设置identity、无效 options与null参数；GTX1070硬件CTest通过bad=0、MSVC /W4 0 warnings；WSL GCC全量19/19 0 warnings。仍非模块/统一后端/持久性能基准。

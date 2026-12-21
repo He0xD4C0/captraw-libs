@@ -2,11 +2,13 @@
 // Copyright (C) 2026 CaptRAW Contributors
 #include "captraw/d3d11.hpp"
 
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
+#include <memory>
 
 #ifdef _WIN32
 #include <d3d11.h>
@@ -16,70 +18,73 @@
 #endif
 
 namespace captraw::d3d11 {
+namespace {
+constexpr std::uint64_t kDefaultMaxBufferBytes = 256ull * 1024ull * 1024ull;
+constexpr std::uint64_t kMaxSessionBufferBytes = 1024ull * 1024ull * 1024ull;
+constexpr std::uint64_t kBytesPerPixel = 16ull;
 
-Status saturationRgbaf32Ex(const float* input, float* output,
-                           std::uint32_t pixels,
-                           const sat::Settings& settings,
-                           std::uint32_t timeoutMilliseconds,
-                           CancelCheck isCancelled, void* cancelUser) {
+Status validateInput(const float* input, float* output,
+                     std::uint32_t pixels,
+                     const sat::Settings& settings) noexcept {
     if (input == nullptr || output == nullptr || pixels == 0u ||
         !std::isfinite(settings.saturation) ||
         !std::isfinite(settings.vibrance)) {
         return Status::InvalidArgument;
     }
     const auto in0 = reinterpret_cast<std::uintptr_t>(input);
-    const auto in1 = in0 + static_cast<std::uintptr_t>(pixels) * 16u;
     const auto out0 = reinterpret_cast<std::uintptr_t>(output);
-    const auto out1 = out0 + static_cast<std::uintptr_t>(pixels) * 16u;
-    if (in1 < in0 || out1 < out0) return Status::InvalidArgument;
-    if (in0 < out1 && out0 < in1) return Status::InvalidArgument;
-    for (std::uint32_t i = 0; i < pixels; ++i) {
+    const auto width = static_cast<std::uintptr_t>(pixels) * 16u;
+    if (width / 16u != pixels) return Status::InvalidArgument;
+    const auto in1 = in0 + width;
+    const auto out1 = out0 + width;
+    if (in1 < in0 || out1 < out0 || (in0 < out1 && out0 < in1))
+        return Status::InvalidArgument;
+    for (std::uint32_t i = 0u; i < pixels; ++i) {
         if (!std::isfinite(input[i * 4u]) ||
             !std::isfinite(input[i * 4u + 1u]) ||
             !std::isfinite(input[i * 4u + 2u])) {
             return Status::InvalidArgument;
         }
     }
-    if (settings.saturation == 0.0f && settings.vibrance == 0.0f) {
-        std::memcpy(output, input,
-                    static_cast<std::size_t>(pixels) * 4u * sizeof(float));
-        return Status::Ok;
+    return Status::Ok;
+}
+} // namespace
+
+struct Session {
+#ifdef _WIN32
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> shader;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> cb;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> input;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> output;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> staging;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+    Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> uav;
+#endif
+    std::uint64_t maxBufferBytes = kDefaultMaxBufferBytes;
+    std::uint32_t capacityPixels = 0u;
+};
+
+namespace {
+Status interruptStatus(std::chrono::steady_clock::time_point started,
+                       std::uint32_t timeoutMilliseconds,
+                       CancelCheck isCancelled, void* cancelUser) noexcept {
+    if (isCancelled != nullptr && isCancelled(cancelUser) != 0)
+        return Status::Cancelled;
+    if (timeoutMilliseconds != 0u) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started);
+        if (elapsed.count() >= static_cast<long long>(timeoutMilliseconds))
+            return Status::Timeout;
     }
-    const auto started = std::chrono::steady_clock::now();
-    auto interrupted = [&]() -> Status {
-        if (isCancelled != nullptr && isCancelled(cancelUser) != 0)
-            return Status::Cancelled;
-        if (timeoutMilliseconds != 0u) {
-            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - started);
-            if (elapsed.count() >= static_cast<long long>(timeoutMilliseconds))
-                return Status::Timeout;
-        }
-        return Status::Ok;
-    };
-    const Status before = interrupted();
-    if (before != Status::Ok) return before;
-#ifndef _WIN32
-    return Status::UnsupportedPlatform;
-#else
-    using Microsoft::WRL::ComPtr;
-    struct Params {
-        float saturation;
-        float vibrance;
-        std::uint32_t count;
-        std::uint32_t pad;
-    };
-    ComPtr<ID3D11Device> device;
-    ComPtr<ID3D11DeviceContext> context;
-    D3D_FEATURE_LEVEL level{};
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
-                                 0u, nullptr, 0u, D3D11_SDK_VERSION,
-                                 device.GetAddressOf(), &level,
-                                 context.GetAddressOf())) ||
-        level < D3D_FEATURE_LEVEL_11_0) {
-        return Status::Unavailable;
-    }
-    const char* hlsl = R"(
+    return Status::Ok;
+}
+
+#ifdef _WIN32
+using Microsoft::WRL::ComPtr;
+
+const char* kShader = R"(
 cbuffer Params : register(b0) { float gS; float gV; uint gN; uint gPad; };
 struct P { float r; float g; float b; float a; };
 StructuredBuffer<P> src : register(t0);
@@ -110,100 +115,223 @@ void main(uint3 id : SV_DispatchThreadID) {
     dst[i] = p;
 }
 )";
-    ComPtr<ID3DBlob> code;
-    ComPtr<ID3DBlob> errors;
-    if (FAILED(D3DCompile(hlsl, std::strlen(hlsl), "saturation", nullptr,
-                          nullptr, "main", "cs_5_0",
-                          D3DCOMPILE_OPTIMIZATION_LEVEL3, 0u,
-                          code.GetAddressOf(), errors.GetAddressOf()))) {
-        return Status::DeviceError;
+
+Status ensureCapacity(Session& s, std::uint32_t pixels) {
+    const std::uint64_t maxPixels64 = s.maxBufferBytes / kBytesPerPixel;
+    if (static_cast<std::uint64_t>(pixels) > maxPixels64)
+        return Status::BudgetExceeded;
+    if (s.capacityPixels >= pixels && s.input && s.output && s.staging)
+        return Status::Ok;
+    std::uint64_t cap = maxPixels64 < 65536ull ? maxPixels64 : 65536ull;
+    if (cap < pixels) {
+        cap = 65536ull;
+        while (cap < pixels) cap *= 2ull;
+        if (cap > maxPixels64) cap = maxPixels64;
     }
-    ComPtr<ID3D11ComputeShader> shader;
-    if (FAILED(device->CreateComputeShader(code->GetBufferPointer(),
-                                           code->GetBufferSize(), nullptr,
-                                           shader.GetAddressOf()))) {
-        return Status::DeviceError;
-    }
-    const std::uint32_t bytes = pixels * 16u;
+    if (cap > (std::numeric_limits<std::uint32_t>::max)())
+        cap = (std::numeric_limits<std::uint32_t>::max)();
+    if (cap < pixels) return Status::BudgetExceeded;
+    const std::uint32_t capacity = static_cast<std::uint32_t>(cap);
+    const UINT bytes = static_cast<UINT>(
+        static_cast<std::uint64_t>(capacity) * kBytesPerPixel);
     D3D11_BUFFER_DESC desc{};
     desc.ByteWidth = bytes;
-    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.Usage = D3D11_USAGE_DYNAMIC;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
     desc.StructureByteStride = 16u;
-    D3D11_SUBRESOURCE_DATA init{input, 0u, 0u};
-    ComPtr<ID3D11Buffer> inBuffer;
-    if (FAILED(device->CreateBuffer(&desc, &init, inBuffer.GetAddressOf()))) {
-        return Status::DeviceError;
-    }
+    ComPtr<ID3D11Buffer> input, output, staging;
+    if (FAILED(s.device->CreateBuffer(&desc, nullptr, input.GetAddressOf())))
+        return Status::AllocationFailed;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.CPUAccessFlags = 0u;
     desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
-    ComPtr<ID3D11Buffer> outBuffer;
-    if (FAILED(device->CreateBuffer(&desc, nullptr, outBuffer.GetAddressOf()))) {
-        return Status::DeviceError;
-    }
-    D3D11_BUFFER_DESC stDesc{};
-    stDesc.ByteWidth = bytes;
-    stDesc.Usage = D3D11_USAGE_STAGING;
-    stDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    ComPtr<ID3D11Buffer> staging;
-    if (FAILED(device->CreateBuffer(&stDesc, nullptr, staging.GetAddressOf()))) {
-        return Status::DeviceError;
-    }
+    if (FAILED(s.device->CreateBuffer(&desc, nullptr, output.GetAddressOf())))
+        return Status::AllocationFailed;
+    D3D11_BUFFER_DESC st{};
+    st.ByteWidth = bytes;
+    st.Usage = D3D11_USAGE_STAGING;
+    st.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    if (FAILED(s.device->CreateBuffer(&st, nullptr, staging.GetAddressOf())))
+        return Status::AllocationFailed;
     D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc{};
     srvDesc.Format = DXGI_FORMAT_UNKNOWN;
     srvDesc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-    srvDesc.Buffer.NumElements = pixels;
+    srvDesc.Buffer.NumElements = capacity;
     ComPtr<ID3D11ShaderResourceView> srv;
-    if (FAILED(device->CreateShaderResourceView(inBuffer.Get(), &srvDesc,
-                                                srv.GetAddressOf()))) {
-        return Status::DeviceError;
-    }
+    if (FAILED(s.device->CreateShaderResourceView(input.Get(), &srvDesc,
+                                                   srv.GetAddressOf())))
+        return Status::AllocationFailed;
     D3D11_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
     uavDesc.Format = DXGI_FORMAT_UNKNOWN;
     uavDesc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-    uavDesc.Buffer.NumElements = pixels;
+    uavDesc.Buffer.NumElements = capacity;
     ComPtr<ID3D11UnorderedAccessView> uav;
-    if (FAILED(device->CreateUnorderedAccessView(outBuffer.Get(), &uavDesc,
-                                                  uav.GetAddressOf()))) {
-        return Status::DeviceError;
+    if (FAILED(s.device->CreateUnorderedAccessView(output.Get(), &uavDesc,
+                                                    uav.GetAddressOf())))
+        return Status::AllocationFailed;
+    s.input = input; s.output = output; s.staging = staging;
+    s.srv = srv; s.uav = uav; s.capacityPixels = capacity;
+    return Status::Ok;
+}
+#endif
+} // namespace
+
+Status createSession(Session** out, const SessionOptions& options) noexcept {
+    if (out == nullptr) return Status::InvalidArgument;
+    *out = nullptr;
+    std::uint64_t limit = options.maxBufferBytes;
+    if (limit == 0u) limit = kDefaultMaxBufferBytes;
+    if (limit < kBytesPerPixel || limit > kMaxSessionBufferBytes ||
+        limit % kBytesPerPixel != 0u) {
+        return Status::InvalidArgument;
     }
-    D3D11_BUFFER_DESC cbDesc{};
-    cbDesc.ByteWidth = sizeof(Params);
-    cbDesc.Usage = D3D11_USAGE_DEFAULT;
-    cbDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    const Params params{settings.saturation, settings.vibrance, pixels, 0u};
-    D3D11_SUBRESOURCE_DATA cbInit{&params, 0u, 0u};
-    ComPtr<ID3D11Buffer> cb;
-    if (FAILED(device->CreateBuffer(&cbDesc, &cbInit, cb.GetAddressOf()))) {
-        return Status::DeviceError;
+#ifndef _WIN32
+    (void)limit;
+    return Status::UnsupportedPlatform;
+#else
+    try {
+        auto session = std::make_unique<Session>();
+        session->maxBufferBytes = limit;
+        D3D_FEATURE_LEVEL level{};
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+                                     0u, nullptr, 0u, D3D11_SDK_VERSION,
+                                     session->device.GetAddressOf(), &level,
+                                     session->context.GetAddressOf())) ||
+            level < D3D_FEATURE_LEVEL_11_0) {
+            return Status::Unavailable;
+        }
+        ComPtr<ID3DBlob> code, errors;
+        if (FAILED(D3DCompile(kShader, std::strlen(kShader), "saturation",
+                              nullptr, nullptr, "main", "cs_5_0",
+                              D3DCOMPILE_OPTIMIZATION_LEVEL3, 0u,
+                              code.GetAddressOf(), errors.GetAddressOf()))) {
+            return Status::DeviceError;
+        }
+        if (FAILED(session->device->CreateComputeShader(
+                code->GetBufferPointer(), code->GetBufferSize(), nullptr,
+                session->shader.GetAddressOf()))) {
+            return Status::DeviceError;
+        }
+        D3D11_BUFFER_DESC cbDesc{};
+        cbDesc.ByteWidth = 16u;
+        cbDesc.Usage = D3D11_USAGE_DEFAULT;
+        cbDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        if (FAILED(session->device->CreateBuffer(
+                &cbDesc, nullptr, session->cb.GetAddressOf()))) {
+            return Status::AllocationFailed;
+        }
+        *out = session.release();
+        return Status::Ok;
+    } catch (const std::bad_alloc&) {
+        return Status::AllocationFailed;
     }
-    ID3D11ShaderResourceView* views[] = {srv.Get()};
-    ID3D11UnorderedAccessView* uavs[] = {uav.Get()};
-    ID3D11Buffer* cbs[] = {cb.Get()};
-    ID3D11ComputeShader* shaders[] = {shader.Get()};
-    context->CSSetShader(shaders[0], nullptr, 0u);
-    context->CSSetShaderResources(0u, 1u, views);
-    context->CSSetUnorderedAccessViews(0u, 1u, uavs, nullptr);
-    context->CSSetConstantBuffers(0u, 1u, cbs);
-    const Status beforeDispatch = interrupted();
-    if (beforeDispatch != Status::Ok) return beforeDispatch;
-    context->Dispatch((pixels + 63u) / 64u, 1u, 1u);
-    ID3D11UnorderedAccessView* nullUav = nullptr;
-    context->CSSetUnorderedAccessViews(0u, 1u, &nullUav, nullptr);
-    context->CopyResource(staging.Get(), outBuffer.Get());
+#endif
+}
+
+void destroySession(Session* session) noexcept { delete session; }
+
+std::uint32_t sessionCapacityPixels(const Session* session) noexcept {
+    return session == nullptr ? 0u : session->capacityPixels;
+}
+
+Status saturationSession(Session* session, const float* input, float* output,
+                         std::uint32_t pixels, const sat::Settings& settings,
+                         std::uint32_t timeoutMilliseconds,
+                         CancelCheck isCancelled, void* cancelUser) {
+    if (session == nullptr) return Status::InvalidArgument;
+    const Status valid = validateInput(input, output, pixels, settings);
+    if (valid != Status::Ok) return valid;
+    const auto started = std::chrono::steady_clock::now();
+    auto interrupted = [&] {
+        return interruptStatus(started, timeoutMilliseconds, isCancelled,
+                               cancelUser);
+    };
+    Status status = interrupted();
+    if (status != Status::Ok) return status;
+    if (settings.saturation == 0.0f && settings.vibrance == 0.0f) {
+        std::memcpy(output, input,
+                    static_cast<std::size_t>(pixels) * kBytesPerPixel);
+        return Status::Ok;
+    }
+#ifndef _WIN32
+    return Status::UnsupportedPlatform;
+#else
+    status = ensureCapacity(*session, pixels);
+    if (status != Status::Ok) return status;
+    const UINT bytes = static_cast<UINT>(
+        static_cast<std::uint64_t>(pixels) * kBytesPerPixel);
+    struct Params {
+        float saturation;
+        float vibrance;
+        std::uint32_t count;
+        std::uint32_t pad;
+    } params{settings.saturation, settings.vibrance, pixels, 0u};
+    session->context->UpdateSubresource(session->cb.Get(), 0u, nullptr,
+                                        &params, 0u, 0u);
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (FAILED(context->Map(staging.Get(), 0u, D3D11_MAP_READ, 0u, &mapped)) ||
+    if (FAILED(session->context->Map(session->input.Get(), 0u,
+                                     D3D11_MAP_WRITE_DISCARD, 0u, &mapped)) ||
         mapped.pData == nullptr) {
         return Status::DeviceError;
     }
-    const Status afterMap = interrupted();
-    if (afterMap != Status::Ok) {
-        context->Unmap(staging.Get(), 0u);
-        return afterMap;
+    std::memcpy(mapped.pData, input, bytes);
+    session->context->Unmap(session->input.Get(), 0u);
+    status = interrupted();
+    if (status != Status::Ok) return status;
+    ID3D11ShaderResourceView* views[] = {session->srv.Get()};
+    ID3D11UnorderedAccessView* uavs[] = {session->uav.Get()};
+    ID3D11Buffer* cbs[] = {session->cb.Get()};
+    ID3D11ComputeShader* shaders[] = {session->shader.Get()};
+    session->context->CSSetShader(shaders[0], nullptr, 0u);
+    session->context->CSSetShaderResources(0u, 1u, views);
+    session->context->CSSetUnorderedAccessViews(0u, 1u, uavs, nullptr);
+    session->context->CSSetConstantBuffers(0u, 1u, cbs);
+    session->context->Dispatch((pixels + 63u) / 64u, 1u, 1u);
+    ID3D11UnorderedAccessView* nullUav = nullptr;
+    session->context->CSSetUnorderedAccessViews(0u, 1u, &nullUav, nullptr);
+    session->context->CopyResource(session->staging.Get(),
+                                   session->output.Get());
+    if (FAILED(session->context->Map(session->staging.Get(), 0u,
+                                     D3D11_MAP_READ, 0u, &mapped)) ||
+        mapped.pData == nullptr) {
+        return Status::DeviceError;
     }
-    std::memcpy(output, mapped.pData, bytes);
-    context->Unmap(staging.Get(), 0u);
-    return Status::Ok;
+    status = interrupted();
+    if (status == Status::Ok)
+        std::memcpy(output, mapped.pData, bytes);
+    session->context->Unmap(session->staging.Get(), 0u);
+    return status;
+#endif
+}
+
+Status saturationRgbaf32Ex(const float* input, float* output,
+                           std::uint32_t pixels,
+                           const sat::Settings& settings,
+                           std::uint32_t timeoutMilliseconds,
+                           CancelCheck isCancelled, void* cancelUser) {
+    const Status valid = validateInput(input, output, pixels, settings);
+    if (valid != Status::Ok) return valid;
+#ifndef _WIN32
+    const auto started = std::chrono::steady_clock::now();
+    const Status early = interruptStatus(started, timeoutMilliseconds,
+                                         isCancelled, cancelUser);
+    if (early != Status::Ok) return early;
+    if (settings.saturation == 0.0f && settings.vibrance == 0.0f) {
+        std::memcpy(output, input,
+                    static_cast<std::size_t>(pixels) * kBytesPerPixel);
+        return Status::Ok;
+    }
+    return Status::UnsupportedPlatform;
+#else
+    Session* session = nullptr;
+    Status status = createSession(&session);
+    if (status != Status::Ok) return status;
+    status = saturationSession(session, input, output, pixels, settings,
+                               timeoutMilliseconds, isCancelled, cancelUser);
+    destroySession(session);
+    return status;
 #endif
 }
 
