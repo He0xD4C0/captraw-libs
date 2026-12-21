@@ -391,6 +391,31 @@ set_target_properties(captraw_saturation_module PROPERTIES
 )
 target_compile_options(captraw_saturation_module PRIVATE ${CAPTRAW_KERNEL_WARNINGS})
 
+if(WIN32)
+    add_library(captraw_saturation_d3d11_module SHARED
+        modules/saturation_d3d11/saturation_d3d11_module.cpp)
+    target_link_libraries(captraw_saturation_d3d11_module PRIVATE
+        captraw_kernel captraw_d3d11)
+    set_target_properties(captraw_saturation_d3d11_module PROPERTIES
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+        PREFIX "" OUTPUT_NAME "captraw_saturation_d3d11_module")
+    target_compile_options(captraw_saturation_d3d11_module PRIVATE
+        ${CAPTRAW_KERNEL_WARNINGS})
+    if(BUILD_TESTING AND CAPTRAW_ENABLE_HARDWARE_GPU_TESTS)
+        add_executable(captraw_d3d11_saturation_module_smoke
+            tests/d3d11_saturation_module_smoke.cpp)
+        target_link_libraries(captraw_d3d11_saturation_module_smoke PRIVATE
+            captraw_kernel captraw_saturation)
+        set_target_properties(captraw_d3d11_saturation_module_smoke PROPERTIES
+            CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+        target_compile_options(captraw_d3d11_saturation_module_smoke PRIVATE
+            ${CAPTRAW_KERNEL_WARNINGS})
+        add_test(NAME captraw_d3d11_saturation_module_hardware
+            COMMAND captraw_d3d11_saturation_module_smoke
+                $<TARGET_FILE:captraw_saturation_d3d11_module>)
+    endif()
+endif()
+
 # Runtime Vulkan capability probe (no SDK headers/loader link; dynamic loader).
 add_executable(captraw_vulkan_caps_probe tools/vulkan_caps_probe.cpp)
 set_target_properties(captraw_vulkan_caps_probe PROPERTIES

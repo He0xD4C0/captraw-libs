@@ -1883,3 +1883,10 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 新 `tools/d3d11_session_bench.cpp`（仅WIN32硬件选项构建 `captraw_d3d11_session_bench`）用持久Session每次调用包含输入Map上传、GPU compute、输出CopyResource/Map读回；参数 `--elements/--iterations/--require-threshold/--json`，输出含 implementation=session-e2e/capacityPixels。
 - 复用可选硬件脚本注册 `captraw_d3d11_session_hardware`（4097 smoke + 连续3次1M/21阈值）；GTX1070实跑3/3通过、0 mismatch/maxAbs0.0234375、MSVC0warnings：CPU P50/P95分别29.5266/30.2979、29.6344/34.6313、29.6239/30.6883ms；GPU 7.8514/8.4213、8.3006/9.3057、8.3101/10.952ms；speedup P50 3.7607×/3.5702×/3.5648×，P95 3.5978×/3.7215×/2.8021×。相比常驻pilot 16–19×，每帧上传读回开销已量化；仍远高1.5×。此为单算子端到端正确性/吞吐gate，不是Shell产品链路或多算子链/预算压力验收。
+
+
+### D3D11 饱和度 DSO（新 Goal Round28 续）
+
+- WIN32新增共享库目标 `captraw_saturation_d3d11_module`（`modules/saturation_d3d11/saturation_d3d11_module.cpp`，链接captraw_kernel/captraw_d3d11）：模块id `captraw.modules.saturation.d3d11` v1.0.0、backend_mask D3D11、operator `captraw.saturation` backend D3D11/RGB32F_LINEAR。参数0字节恒等、8字节默认sRGB饱和/自然饱和、20字节仅接受与kSrgbDefaultLuminance位相等的行（自定义亮度行明确INVALID_ARGUMENT）；方法/ROI/stride/padding/重叠/取消契约对齐CPU模块，GPU执行用互斥保护的单例持久Session并将打包RGBA结果成功后才写回，错误/取消不写部分。
+- 已知限制：按需会话为进程生命周期分配，不在DSO卸载静态析构里释放D3D设备（否则FreeLibrary loader lock内COM析构可挂起）；同进程反复load/unload每份模块会保留一个GPU会话直到进程退出，当前无ABI shutdown hook。仍为单算子DSO实验后端，未启默认/未接Shell多算子。
+- 新可选硬件测试 `captraw_d3d11_saturation_module_hardware`：真实GTX1070 `1585 checks / 0 failures`，覆盖加载/descriptor/backend、跨stride/RGB ROI与padding sentinel、子ROI、取消不写、非有限拒绝、空参数位精确identity含NaN/Inf、20字节默认行接受/自定义行拒绝、in-place、格式/null错误；MSVC /W4 0 warnings。全量ON CTest **22/22**、0 warnings（4个D3D11硬件门+默认18测试），显式CHECK总数79,304；WSL非Windows仍19/19且不构建D3D11 DSO。
