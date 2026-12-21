@@ -133,7 +133,7 @@ int main(int argc, char **argv) {
               sentinel[static_cast<std::size_t>(y) * stride + W * 3]);
     }
 
-    // Explicit sRGB row accepted; custom row and malformed params rejected.
+    // Explicit sRGB and custom luminance rows execute; malformed params rejected.
     std::uint8_t p20[20];
     putFloat(p20, 50.f); putFloat(p20 + 4, 20.f);
     for (int i = 0; i < 3; ++i) putFloat(p20 + 8 + i * 4, captraw::sat::kSrgbDefaultLuminance[i]);
@@ -141,7 +141,20 @@ int main(int argc, char **argv) {
     CHECK(op.execute(op.state, &req) == CAPTRAW_OK);
     std::uint8_t custom[20]; std::memcpy(custom, p20, 20);
     putFloat(custom + 8, 0.f); putFloat(custom + 12, 1.f); putFloat(custom + 16, 0.f);
-    out = sentinel; req.params = custom;
+    out = sentinel; req.params = custom; req.params_size = 20;
+    CHECK(op.execute(op.state, &req) == CAPTRAW_OK);
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        const std::size_t base = static_cast<std::size_t>(y) * stride + x * 3u;
+        float r = input[base], g = input[base + 1], b = input[base + 2];
+        CHECK(captraw::sat::apply(r, g, b, {0.f, 1.f, 0.f}, {50.f, 20.f}) ==
+              captraw::sat::Status::Ok);
+        CHECK(std::fabs(out[base] - r) <= 0.25f &&
+              std::fabs(out[base + 1] - g) <= 0.25f &&
+              std::fabs(out[base + 2] - b) <= 0.25f);
+    }
+    std::uint8_t nanRow[20]; std::memcpy(nanRow, p20, 20);
+    putFloat(nanRow + 12, std::numeric_limits<float>::quiet_NaN());
+    out = sentinel; req.params = nanRow;
     CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_INVALID_ARGUMENT && out == sentinel);
     req.params = p8; req.params_size = 4;
     CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_INVALID_ARGUMENT && out == sentinel);

@@ -4,6 +4,7 @@
 #define CAPTRAW_D3D11_HPP
 
 #include "captraw/saturation.hpp"
+#include <array>
 #include <cstdint>
 
 namespace captraw::d3d11 {
@@ -49,6 +50,16 @@ Status saturationSession(Session* session, const float* input, float* output,
                          std::uint32_t timeoutMilliseconds = 0,
                          CancelCheck isCancelled = nullptr,
                          void* cancelUser = nullptr);
+
+// Same as saturationSession with an explicit finite luminance row[0..2]
+// (same meaning as captraw::sat::apply's luminanceRow argument).
+Status saturationSessionRow(Session* session, const float* input,
+                            float* output, std::uint32_t pixels,
+                            const sat::Settings& settings,
+                            const std::array<float, 3>& luminanceRow,
+                            std::uint32_t timeoutMilliseconds = 0,
+                            CancelCheck isCancelled = nullptr,
+                            void* cancelUser = nullptr);
 
 // One-shot wrappers create and destroy a default session for non-identity
 // work. They are convenience/correctness APIs, not the resident benchmark.

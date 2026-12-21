@@ -85,7 +85,10 @@ Status interruptStatus(std::chrono::steady_clock::time_point started,
 using Microsoft::WRL::ComPtr;
 
 const char* kShader = R"(
-cbuffer Params : register(b0) { float gS; float gV; uint gN; uint gPad; };
+cbuffer Params : register(b0) {
+    float gS; float gV; uint gN; uint gPad;
+    float gR; float gG; float gB; float gPad2;
+};
 struct P { float r; float g; float b; float a; };
 StructuredBuffer<P> src : register(t0);
 RWStructuredBuffer<P> dst : register(u0);
@@ -104,7 +107,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     P p = src[i];
     float sf = 1.0 + gS / 100.0;
     float vf = 1.0 - gV / 1000.0;
-    float l = p.r * 0.2126729 + p.g * 0.7151521 + p.b * 0.072175;
+    float l = p.r * gR + p.g * gG + p.b * gB;
     float rl = p.r - l, gl = p.g - l, bl = p.b - l;
     if (gV != 0.0) {
         rl = delta(rl, vf); gl = delta(gl, vf); bl = delta(bl, vf);
@@ -215,7 +218,7 @@ Status createSession(Session** out, const SessionOptions& options) noexcept {
             return Status::DeviceError;
         }
         D3D11_BUFFER_DESC cbDesc{};
-        cbDesc.ByteWidth = 16u;
+        cbDesc.ByteWidth = 32u;
         cbDesc.Usage = D3D11_USAGE_DEFAULT;
         cbDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         if (FAILED(session->device->CreateBuffer(
@@ -236,11 +239,17 @@ std::uint32_t sessionCapacityPixels(const Session* session) noexcept {
     return session == nullptr ? 0u : session->capacityPixels;
 }
 
-Status saturationSession(Session* session, const float* input, float* output,
-                         std::uint32_t pixels, const sat::Settings& settings,
+Status saturationSessionRow(Session* session, const float* input,
+                            float* output, std::uint32_t pixels,
+                            const sat::Settings& settings,
+                            const std::array<float, 3>& luminanceRow,
                          std::uint32_t timeoutMilliseconds,
                          CancelCheck isCancelled, void* cancelUser) {
     if (session == nullptr) return Status::InvalidArgument;
+    if (!std::isfinite(luminanceRow[0]) ||
+        !std::isfinite(luminanceRow[1]) ||
+        !std::isfinite(luminanceRow[2]))
+        return Status::InvalidArgument;
     const Status valid = validateInput(input, output, pixels, settings);
     if (valid != Status::Ok) return valid;
     const auto started = std::chrono::steady_clock::now();
@@ -267,7 +276,12 @@ Status saturationSession(Session* session, const float* input, float* output,
         float vibrance;
         std::uint32_t count;
         std::uint32_t pad;
-    } params{settings.saturation, settings.vibrance, pixels, 0u};
+        float rowR;
+        float rowG;
+        float rowB;
+        float pad2;
+    } params{settings.saturation, settings.vibrance, pixels, 0u,
+             luminanceRow[0], luminanceRow[1], luminanceRow[2], 0.0f};
     session->context->UpdateSubresource(session->cb.Get(), 0u, nullptr,
                                         &params, 0u, 0u);
     D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -304,6 +318,15 @@ Status saturationSession(Session* session, const float* input, float* output,
     session->context->Unmap(session->staging.Get(), 0u);
     return status;
 #endif
+}
+
+Status saturationSession(Session* session, const float* input, float* output,
+                         std::uint32_t pixels, const sat::Settings& settings,
+                         std::uint32_t timeoutMilliseconds,
+                         CancelCheck isCancelled, void* cancelUser) {
+    return saturationSessionRow(session, input, output, pixels, settings,
+                                sat::kSrgbDefaultLuminance,
+                                timeoutMilliseconds, isCancelled, cancelUser);
 }
 
 Status saturationRgbaf32Ex(const float* input, float* output,

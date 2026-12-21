@@ -3,9 +3,8 @@
 //
 // Dynamically loadable D3D11 saturation/vibrance operator backend. The
 // public operator id remains captraw.saturation with backend D3D11. Params
-// follow the CPU module's 0/8/20-byte encoding, except that the D3D11 shader
-// only implements captraw::sat::kSrgbDefaultLuminance: a 20-byte row is
-// accepted only when it is bit-equal to that default; custom rows are rejected.
+// follow the CPU module's 0/8/20-byte encoding; 20-byte parameters provide an
+// explicit finite luminance row, matching the CPU module's arithmetic.
 // A persistent D3D11 session is created lazily and serialized by a mutex.
 // Packaging is done before GPU submission; output is written only after a
 // successful, non-cancelled completion so errors/cancel do not write partial.
@@ -96,6 +95,7 @@ float read_le(const std::uint8_t *p) noexcept {
 struct Decoded {
     bool identity = false;
     captraw::sat::Settings settings;
+    std::array<float, 3> row = captraw::sat::kSrgbDefaultLuminance;
 };
 bool decode(const void *params, std::uint64_t size, Decoded &out) noexcept {
     if (size == 0u) {
@@ -110,12 +110,10 @@ bool decode(const void *params, std::uint64_t size, Decoded &out) noexcept {
     if (!std::isfinite(out.settings.saturation) ||
         !std::isfinite(out.settings.vibrance)) return false;
     if (size == 20u) {
-        std::array<float, 3> row{};
         for (std::size_t i = 0; i < 3u; ++i) {
-            row[i] = read_le(p + 8 + i * 4u);
-            if (!std::isfinite(row[i])) return false;
+            out.row[i] = read_le(p + 8 + i * 4u);
+            if (!std::isfinite(out.row[i])) return false;
         }
-        if (row != captraw::sat::kSrgbDefaultLuminance) return false;
     }
     return true;
 }
@@ -270,9 +268,9 @@ captraw_status d3d_execute(void *, const captraw_execute_request *req) {
         std::lock_guard<std::mutex> lock(gpu->mutex);
         s = gpu->ensure();
         if (s != CAPTRAW_OK) return s;
-        const auto gs = captraw::d3d11::saturationSession(
+        const auto gs = captraw::d3d11::saturationSessionRow(
             gpu->session, packedIn.data(), packedOut.data(), pixels,
-            decoded.settings, 0u, &cancel_adapter,
+            decoded.settings, decoded.row, 0u, &cancel_adapter,
             const_cast<captraw_cancel_token *>(req->cancel));
         if (gs != captraw::d3d11::Status::Ok) return map_status(gs);
         if (captraw_cancel_requested(req->cancel) != 0)

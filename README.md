@@ -1898,3 +1898,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 - D3D11 DSO 导出 `captraw_module_shutdown_v1`：锁内销毁持久Session、delete heap `SharedGpu` 并清空槽；不再依赖静态析构释放COM。直接绕过loader原生卸载仍不会loader-lock死锁，但保留到进程退出。模块 smoke 加“加载/执行/卸载→重新加载/执行/卸载”通过，**1591 checks / 0 failures**。
 - 验证：Windows MSVC默认OFF全量**18/18**、ON全量**22/22**（4硬件门+18常规）均0 warnings；WSL GCC15全量**19/19**、0 warnings。显式CHECK总数=79,304+6=**79,310**（默认测试不构建module smoke时仍79,304含其源码）。
 - 一次ON回归时外部进程占用GPU（nvidia-smi显示97%）使pilot/session性能门exit8，0 mismatch；未放宽门槛或终止用户进程。GPU回到0%/10W后重跑ON全量**22/22通过**（pilot2.91s/session3.29s/module0.29s）。仍opt-in单算子DSO，不默认启用、未接Shell/多算子链/跨硬件总验收。
+
+
+### 自定义亮度行支持与新 Goal Round30
+
+- 修正Round28边界：D3D11 provider `saturationSessionRow` / 模块 20字节参数支持任意有限亮度行[3]，shader constant buffer扩为32B带rowR/G/B；默认`saturationSession`/8字节仍用`kSrgbDefaultLuminance`。模块不再拒绝自定义行，计算与CPU `sat::apply(..., customRow, ...)`同式，非有限行/参数仍INVALID_ARGUMENT不写输出。
+- provider硬件smoke加`{0,1,0}`行 sat-100将通道变`max(G,2^-16)`并保alpha、NaN行不写输出；模块测试改自定义行逐像素对CPU容差0.25通过。D3D11模块smoke **1966 checks / 0fail**（原1591+375）。Windows MSVC ON全套**22/22、0warnings**，WSL GCC全量**19/19、0warnings**；显式CHECK总79,310+375=**79,685**（Round29 module check基准含重载）。

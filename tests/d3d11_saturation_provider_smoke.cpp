@@ -3,6 +3,7 @@
 #include "captraw/d3d11.hpp"
 #include "captraw/saturation.hpp"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -115,8 +116,28 @@ int main() {
     std::fill(out.begin(), out.end(), 777.0f);
     cancelCalls = 0;
     if (captraw::d3d11::saturationSession(session, in.data(), out.data(),
-            count, settings, 0u, preCancel, &cancelCalls) != S::Cancelled ||
+                                           count, settings, 0u, preCancel, &cancelCalls) != S::Cancelled ||
         cancelCalls != 1 || out[0] != 777.0f) return 32;
+    {
+        std::vector<float> rowOut(count * 4u, 777.0f);
+        const std::array<float, 3> row{0.0f, 1.0f, 0.0f};
+        if (captraw::d3d11::saturationSessionRow(session, in.data(),
+                rowOut.data(), count, {-100.0f, 0.0f}, row) != S::Ok)
+            return 42;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float gray = (std::max)(in[i * 4u + 1u], 1.0f / 65536.0f);
+            for (std::uint32_t c = 0; c < 3u; ++c) {
+                if (std::fabs(rowOut[i * 4u + c] - gray) > 0.25f) return 43;
+            }
+            if (rowOut[i * 4u + 3u] != in[i * 4u + 3u]) return 44;
+        }
+        std::fill(rowOut.begin(), rowOut.end(), 777.0f);
+        if (captraw::d3d11::saturationSessionRow(session, in.data(),
+                rowOut.data(), count, settings,
+                {0.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f}) !=
+            S::InvalidArgument || rowOut[0] != 777.0f)
+            return 45;
+    }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
         budget == nullptr) return 33;
