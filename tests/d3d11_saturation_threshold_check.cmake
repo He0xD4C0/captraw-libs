@@ -7,6 +7,9 @@ set(mode_args)
 if(PILOT_CHAIN)
   list(APPEND mode_args --chain)
 endif()
+if(PILOT_CHAIN_CHMIXER)
+  list(APPEND mode_args --chain-chmixer)
+endif()
 
 execute_process(
   COMMAND "${PILOT}" --elements 4097 --iterations 1 --json

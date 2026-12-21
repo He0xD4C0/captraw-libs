@@ -2002,3 +2002,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - `SessionOptions`新增opt-in `maxTotalDeviceBytes/maxTotalHostBytes`（默认0不改变既有每buffer cap行为）；ensureCapacity在分配/扩容前按真实公式检查总占用（device=cap×16×3+128、host=cap×16），超限BudgetExceeded保持旧容量/输出；每buffer预算仍先验证。
 - provider smoke：maxBuffer2MiB、总量精确允许cap65536时1像素成功；70000像素输入/输出独立合法缓冲请求扩容，总量超限BudgetExceeded、容量保持65536、输出sentinel不变；初始device总量1000/host总量1000分别拒绝且容量0。GTX1070 4097 bad=0 rc0 0warnings，WSL19/19 0warnings；总CHECK82,076。未接上层自动资源调度。
+
+
+### saturation→chmixer 正式硬件性能门（新 Goal Round36）
+
+- threshold脚本支持PILOT_CHAIN_CHMIXER=ON→`--chain-chmixer`，CMake注册可选CTest `captraw_d3d11_chain_chmixer_hardware`（4097 smoke+三次1M/21≥1.5×）。GPU占用约36%时先独立三轮均通过：speedup P50 3.351×/3.386×/3.355×、P9593.204×/3.355×/3.269×；正式全量ON **26/26 CTest 0warnings**中该门跑到0mismatch/maxAbs0.01171875，GPU P50 11.22–13.11ms，speedup P50 2.491×/2.794×/2.979×、P952.372×/2.527×/3.630×，三次thresholdPassed=true。之前98%高争用结果仅记录共享抢占，不是本征结论。已注册为可选正式硬件门。
