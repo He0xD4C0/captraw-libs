@@ -180,6 +180,32 @@ int main() {
             if (expOut[i] != in[i] * 2.0f && !(i % 4u == 3u && expOut[i] == in[i])) return 53;
         }
     }
+    {
+        std::vector<float> chainOut(count * 4u, 777.0f);
+        if (captraw::d3d11::saturationExposureSession(session, in.data(),
+                chainOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, 1.0f) != S::Ok) return 54;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            for (std::uint32_t c = 0; c < 3u; ++c) {
+                if (std::fabs(chainOut[i * 4u + c] - ref[i * 4u + c] * 2.0f) > 0.1f)
+                    return 55;
+            }
+            if (chainOut[i * 4u + 3u] != ref[i * 4u + 3u]) return 56;
+        }
+        std::fill(chainOut.begin(), chainOut.end(), 777.0f);
+        if (captraw::d3d11::saturationExposureSession(session, in.data(),
+                chainOut.data(), count, settings, captraw::sat::kSrgbDefaultLuminance,
+                16.1f) != S::InvalidArgument || chainOut[0] != 777.0f) return 57;
+        if (captraw::d3d11::saturationExposureSession(session, in.data(),
+                chainOut.data(), count, settings,
+                {0.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f}, 1.0f) !=
+            S::InvalidArgument || chainOut[0] != 777.0f) return 58;
+        cancelCalls = 0;
+        if (captraw::d3d11::saturationExposureSession(session, in.data(),
+                chainOut.data(), count, settings, captraw::sat::kSrgbDefaultLuminance,
+                1.0f, 0u, preCancel, &cancelCalls) != S::Cancelled ||
+            cancelCalls != 1 || chainOut[0] != 777.0f) return 59;
+    }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
         budget == nullptr) return 33;

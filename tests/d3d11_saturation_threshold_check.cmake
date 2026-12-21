@@ -3,6 +3,10 @@
 if(NOT DEFINED PILOT)
   message(FATAL_ERROR "d3d11_saturation_threshold_check requires -DPILOT=...")
 endif()
+set(mode_args)
+if(PILOT_CHAIN)
+  list(APPEND mode_args --chain)
+endif()
 
 execute_process(
   COMMAND "${PILOT}" --elements 4097 --iterations 1 --json
@@ -20,7 +24,7 @@ endif()
 
 foreach(run IN ITEMS 1 2 3)
   execute_process(
-    COMMAND "${PILOT}" --elements 1048576 --iterations 21
+    COMMAND "${PILOT}" ${mode_args} --elements 1048576 --iterations 21
             --require-threshold --json
     OUTPUT_VARIABLE out
     ERROR_VARIABLE err

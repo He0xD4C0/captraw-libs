@@ -1911,3 +1911,10 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 - 同一持久Session增编译exposure shader与32B cbuffer；`d3d11.hpp` 增 `exposureSession/exposureRgbaf32Ex/exposureRgbaf32`：ev有限[-16,16]、gain=float(exp2(double ev))、RGB乘法不限制输入非有限值、alpha保留、复用预算/取消超时边界。原saturation API不变。
 - 新WIN32 DSO `captraw_exposure_d3d11_module`（模块id `captraw.modules.exposure.d3d11`、operator `captraw.exposure`、backend D3D11）；4字节参数EV、0字节/EV0位精确identity含NaN/Inf、stride/ROI/padding/overlap/in-place/取消/非法参数同CPU模块，共享SingleSession+process-lifetime/shutdown hook。整数EV精确、分数EV float32容差8eps。
 - 测试：provider硬件 smoke增EV2/-1.5/0、越界/NaN/Inf拒绝输出不变、预取消、一次性曝光；新 `captraw_d3d11_exposure_module_hardware` **2338 checks/0fail**。Windows MSVC ON全量 **23/23、0warnings**，WSL GCC非Windows全量 **19/19、0warnings**；显式CHECK总79,685+2338=**82,023**。尚未测曝光独立性能门槛或饱和+曝光常驻链，不默认启用。
+
+
+### D3D11 常驻双算子链 saturation→exposure（新 Goal Round4）
+
+- Session增加output SRV、mid UAV buffer与独立exposureCb；容量预算仍每buffer计算，链多一个device中间buffer。`saturationExposureSession`在一次输入上传后依次dispatch saturationRow→exposure（设备中间驻留）再一次读回；显式有限row、ev[-16,16]、输入RGB有限、alpha保留、取消/超时/错误不写输出。仍共享持久device/context/views。
+- `d3d11_session_bench --chain` CPU执行sat::apply后再EV1 gain2，GPU调saturationExposureSession；可选CTest `captraw_d3d11_chain_hardware`复用4097 smoke+三次1M/21门槛。GTX1070：0 mismatch/maxAbs0.046875，run1 CPU42.55/49.61ms GPU10.45/16.15ms speedup4.072×/3.072×；run2 CPU31.35/109.14 GPU10.36/16.32 speedup3.026×/6.688×；run3 CPU30.86/36.98 GPU9.92/12.24 speedup3.111×/3.021×，三次均thresholdPassed=true。
+- Windows MSVC ON全量 **24/24 0warnings**（6 D3D11硬件门+18常规），WSL GCC全量19/19 0warnings；新增断言为return码不改显式CHECK总82,023。仍opt-in链式API，未默认启用/自动算子图/更多算子/跨硬件。

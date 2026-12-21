@@ -87,5 +87,20 @@ Status exposureRgbaf32Ex(const float* input, float* output,
                          CancelCheck isCancelled, void* cancelUser);
 Status exposureRgbaf32(const float* input, float* output,
                        std::uint32_t pixels, float ev);
+
+// Resident two-operator chain: saturation/vibrance (explicit luminance row
+// required to be finite) followed by linear exposure ev in [-16,16], performed
+// in one upload and one readback on the same persistent Session. Intermediate
+// stays in device memory; alpha and cancellation semantics match the single
+// operators. The capacity budget applies per GPU/host buffer (the chain uses
+// one additional device intermediate buffer).
+Status saturationExposureSession(Session* session, const float* input,
+                                 float* output, std::uint32_t pixels,
+                                 const sat::Settings& settings,
+                                 const std::array<float, 3>& luminanceRow,
+                                 float ev,
+                                 std::uint32_t timeoutMilliseconds = 0,
+                                 CancelCheck isCancelled = nullptr,
+                                 void* cancelUser = nullptr);
 } // namespace captraw::d3d11
 #endif

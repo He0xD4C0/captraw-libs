@@ -30,10 +30,11 @@ bool number(const char* s, std::uint32_t& out) {
 
 int main(int argc, char** argv) {
     std::uint32_t pixels = 4096u, iterations = 1u;
-    bool require = false, json = false;
+    bool require = false, json = false, chain = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a(argv[i]);
         if (a == "--json") json = true;
+        else if (a == "--chain") chain = true;
         else if (a == "--require-threshold") require = true;
         else if (a == "--elements" || a == "--iterations") {
             if (i + 1 >= argc) return 2;
@@ -68,9 +69,19 @@ int main(int argc, char** argv) {
                                       cpu[i * 4u + 2u],
                                       captraw::sat::kSrgbDefaultLuminance,
                                       settings);
+            if (chain) {
+                cpu[i * 4u] *= 2.0f;
+                cpu[i * 4u + 1u] *= 2.0f;
+                cpu[i * 4u + 2u] *= 2.0f;
+            }
         }
     };
     auto gpuRun = [&]() -> captraw::d3d11::Status {
+        if (chain) {
+            return captraw::d3d11::saturationExposureSession(
+                session, input.data(), gpu.data(), pixels, settings,
+                captraw::sat::kSrgbDefaultLuminance, 1.0f);
+        }
         return captraw::d3d11::saturationSession(session, input.data(),
                                                   gpu.data(), pixels, settings);
     };
@@ -114,7 +125,7 @@ int main(int argc, char** argv) {
         captraw::d3d11::sessionCapacityPixels(session) >= pixels;
     if (json) {
         std::printf(
-            "{\"backend\":\"d3d11\",\"implementation\":\"session-e2e\","
+            "{\"backend\":\"d3d11\",\"implementation\":\"%s\","
             "\"shaderModel\":\"cs_5_0\",\"elements\":%u,\"iterations\":%u,"
             "\"capacityPixels\":%u,\"mismatches\":%llu,"
             "\"maxAbsoluteError\":%.9g,\"cpuP50Milliseconds\":%.9g,"
@@ -122,6 +133,7 @@ int main(int argc, char** argv) {
             "\"gpuP95Milliseconds\":%.9g,\"speedupP50\":%.9g,"
             "\"speedupP95\":%.9g,\"requiredSpeedup\":1.5,"
             "\"thresholdPassed\":%s,\"ok\":%s}\n",
+            chain ? "session-chain-e2e" : "session-e2e",
             pixels, iterations, captraw::d3d11::sessionCapacityPixels(session),
             static_cast<unsigned long long>(mismatches), maxError, c50, c95,
             g50, g95, sp50, sp95, passed ? "true" : "false",

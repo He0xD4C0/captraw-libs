@@ -97,6 +97,12 @@ if(WIN32)
                 "-DPILOT=$<TARGET_FILE:captraw_d3d11_session_bench>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/d3d11_saturation_threshold_check.cmake"
         )
+        add_test(NAME captraw_d3d11_chain_hardware
+            COMMAND "${CMAKE_COMMAND}"
+                "-DPILOT=$<TARGET_FILE:captraw_d3d11_session_bench>"
+                -DPILOT_CHAIN=ON
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/d3d11_saturation_threshold_check.cmake"
+        )
     endif()
 elseif(BUILD_TESTING)
     add_executable(captraw_d3d11_saturation_stub_smoke
