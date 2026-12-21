@@ -136,7 +136,6 @@ captraw_status map_status(captraw::d3d11::Status s) noexcept {
 struct SharedGpu {
     std::mutex mutex;
     captraw::d3d11::Session *session = nullptr;
-    ~SharedGpu() { captraw::d3d11::destroySession(session); }
     captraw_status ensure() noexcept {
         if (session != nullptr) return CAPTRAW_OK;
         try {
@@ -151,14 +150,30 @@ struct SharedGpu {
         }
     }
 };
-SharedGpu *shared_gpu() noexcept {
-    // Intentionally process-lifetime: destroying D3D11 COM objects from a
-    // static destructor runs inside FreeLibrary's loader lock on Windows and
-    // can deadlock. This bounded per-loaded-copy allocation is released by
-    // process teardown; repeated load/unload in one process retains one
-    // session per loaded copy (documented module limitation).
-    static SharedGpu *state = new (std::nothrow) SharedGpu();
+SharedGpu *&shared_gpu_slot() noexcept {
+    static SharedGpu *state = nullptr;
     return state;
+}
+SharedGpu *shared_gpu() noexcept {
+    // Heap state is never destroyed from a static destructor: doing that from
+    // FreeLibrary's loader lock can deadlock in D3D11 COM teardown. The
+    // exported captraw_module_shutdown_v1 destroys/releases it before the
+    // loader calls FreeLibrary. A caller bypassing captraw_module_unload
+    // safely retains one session until process teardown.
+    SharedGpu *&state = shared_gpu_slot();
+    if (state == nullptr) state = new (std::nothrow) SharedGpu();
+    return state;
+}
+void shutdown_gpu() noexcept {
+    SharedGpu *&state = shared_gpu_slot();
+    if (state == nullptr) return;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        captraw::d3d11::destroySession(state->session);
+        state->session = nullptr;
+    }
+    delete state;
+    state = nullptr;
 }
 std::int32_t cancel_adapter(void *token) {
     return captraw_cancel_requested(
@@ -300,4 +315,9 @@ const captraw_module_descriptor kModule = {
 extern "C" CAPTRAW_MODULE_EXPORT const captraw_module_descriptor *
 captraw_module_query_v1(void) CAPTRAW_KERNEL_NOEXCEPT {
     return &kModule;
+}
+
+extern "C" CAPTRAW_MODULE_EXPORT void
+captraw_module_shutdown_v1(void) CAPTRAW_KERNEL_NOEXCEPT {
+    shutdown_gpu();
 }

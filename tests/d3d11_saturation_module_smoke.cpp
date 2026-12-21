@@ -160,6 +160,24 @@ int main(int argc, char **argv) {
     CHECK(op.execute(op.state, nullptr) == CAPTRAW_ERR_INVALID_ARGUMENT);
     captraw_module_unload(&h);
     CHECK(h == nullptr);
+    // Reload after the loader-driven shutdown hook: a fresh GPU session must
+    // be creatable and usable without retaining/deadlocking the old D3D11
+    // device under the native unload lock.
+    CHECK(captraw_module_load(argv[1], &expected, &h) == CAPTRAW_MODULE_LOAD_OK);
+    CHECK(h != nullptr);
+    if (h) {
+        const captraw_module_descriptor *d2 = captraw_module_handle_descriptor(h);
+        CHECK(d2 && d2->operator_count == 1u);
+        const captraw_operator_descriptor &op2 = d2->operators[0];
+        out = sentinel;
+        req.input = &inView; req.output = &outView;
+        req.input_roi = {0, 0, W, H}; req.output_roi = {0, 0, W, H};
+        req.params = p8; req.params_size = 8; req.cancel = nullptr;
+        CHECK(op2.execute(op2.state, &req) == CAPTRAW_OK);
+        CHECK(out[0] != sentinel[0]);
+        captraw_module_unload(&h);
+        CHECK(h == nullptr);
+    }
     std::printf("captraw_d3d11_saturation_module_smoke: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

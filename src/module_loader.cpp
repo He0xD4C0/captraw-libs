@@ -35,6 +35,7 @@
 struct captraw_module_handle {
     void *native_handle;
     captraw_module_descriptor descriptor;
+    captraw_module_shutdown_v1_fn shutdown_entry;
 };
 
 namespace {
@@ -266,6 +267,28 @@ captraw_module_load_status resolve_query_entry(
     return CAPTRAW_MODULE_LOAD_OK;
 }
 
+captraw_module_shutdown_v1_fn resolve_optional_shutdown(
+    void *native_handle) noexcept {
+    captraw_module_shutdown_v1_fn entry = nullptr;
+#if defined(_WIN32)
+    const FARPROC symbol = GetProcAddress(
+        static_cast<HMODULE>(native_handle),
+        CAPTRAW_MODULE_SHUTDOWN_V1_SYMBOL);
+    if (symbol == nullptr) return nullptr;
+    static_assert(sizeof(entry) == sizeof(symbol),
+                  "shutdown entry and FARPROC must have the same representation");
+    std::memcpy(&entry, &symbol, sizeof(entry));
+#else
+    (void)dlerror();
+    void *const symbol = dlsym(native_handle, CAPTRAW_MODULE_SHUTDOWN_V1_SYMBOL);
+    if (dlerror() != nullptr || symbol == nullptr) return nullptr;
+    static_assert(sizeof(entry) == sizeof(symbol),
+                  "shutdown entry and dlsym result must have the same representation");
+    std::memcpy(&entry, &symbol, sizeof(entry));
+#endif
+    return entry;
+}
+
 }  // namespace
 
 extern "C" {
@@ -345,6 +368,7 @@ CAPTRAW_KERNEL_API captraw_module_load_status captraw_module_load(
         }
         loaded->native_handle = native_handle;
         loaded->descriptor = *module_descriptor;
+        loaded->shutdown_entry = resolve_optional_shutdown(native_handle);
         library_guard.release();
         *out_handle = loaded;
         return CAPTRAW_MODULE_LOAD_OK;
@@ -367,7 +391,14 @@ CAPTRAW_KERNEL_API void captraw_module_unload(
     captraw_module_handle *const loaded = *handle;
     *handle = nullptr;
     void *const native_handle = loaded->native_handle;
+    captraw_module_shutdown_v1_fn const shutdown_entry = loaded->shutdown_entry;
     delete loaded;
+    if (shutdown_entry != nullptr) {
+        try {
+            shutdown_entry();
+        } catch (...) {
+        }
+    }
     close_native_library(native_handle);
 }
 

@@ -16,6 +16,12 @@ extern "C" {
  * no arguments, validates the returned descriptor, and keeps the module loaded
  * while the handle is alive. No C++ exception may cross the entry call. */
 #define CAPTRAW_MODULE_QUERY_V1_SYMBOL "captraw_module_query_v1"
+/* Optional module shutdown hook. If exported, captraw_module_unload calls it
+ * after deleting the handle data and before releasing the native library.
+ * It takes no arguments, must not throw across the ABI, and the caller must
+ * ensure no operator execution or borrowed descriptor use is in flight.
+ * Modules without this symbol are unloaded exactly as before. */
+#define CAPTRAW_MODULE_SHUTDOWN_V1_SYMBOL "captraw_module_shutdown_v1"
 
 /* Export annotation for a module's entry definition. It is intentionally
  * separate from CAPTRAW_KERNEL_API so a module can export only its entry. */
@@ -41,6 +47,7 @@ typedef struct captraw_module_descriptor {
 
 /* Module entry function type (C linkage, no parameters). */
 typedef const captraw_module_descriptor *(*captraw_module_query_v1_fn)(void);
+typedef void (*captraw_module_shutdown_v1_fn)(void);
 
 /* Expected identity supplied by the caller, normally from a lock file or
  * manifest. id must be a valid module identifier (see module.h) and is

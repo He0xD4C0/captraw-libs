@@ -1890,3 +1890,11 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 - WIN32新增共享库目标 `captraw_saturation_d3d11_module`（`modules/saturation_d3d11/saturation_d3d11_module.cpp`，链接captraw_kernel/captraw_d3d11）：模块id `captraw.modules.saturation.d3d11` v1.0.0、backend_mask D3D11、operator `captraw.saturation` backend D3D11/RGB32F_LINEAR。参数0字节恒等、8字节默认sRGB饱和/自然饱和、20字节仅接受与kSrgbDefaultLuminance位相等的行（自定义亮度行明确INVALID_ARGUMENT）；方法/ROI/stride/padding/重叠/取消契约对齐CPU模块，GPU执行用互斥保护的单例持久Session并将打包RGBA结果成功后才写回，错误/取消不写部分。
 - 已知限制：按需会话为进程生命周期分配，不在DSO卸载静态析构里释放D3D设备（否则FreeLibrary loader lock内COM析构可挂起）；同进程反复load/unload每份模块会保留一个GPU会话直到进程退出，当前无ABI shutdown hook。仍为单算子DSO实验后端，未启默认/未接Shell多算子。
 - 新可选硬件测试 `captraw_d3d11_saturation_module_hardware`：真实GTX1070 `1585 checks / 0 failures`，覆盖加载/descriptor/backend、跨stride/RGB ROI与padding sentinel、子ROI、取消不写、非有限拒绝、空参数位精确identity含NaN/Inf、20字节默认行接受/自定义行拒绝、in-place、格式/null错误；MSVC /W4 0 warnings。全量ON CTest **22/22**、0 warnings（4个D3D11硬件门+默认18测试），显式CHECK总数79,304；WSL非Windows仍19/19且不构建D3D11 DSO。
+
+
+### 可选模块 shutdown 生命周期钩子与 D3D11 安全重载（新 Goal Round29）
+
+- `module_loader.h` 定义可选符号 `captraw_module_shutdown_v1` / `captraw_module_shutdown_v1_fn`；loader 在 `captraw_module_unload` 删除handle数据后、native卸载前解析并调用它，吞掉异常保证仍会卸载。无该符号的旧模块行为不变。契约：无参、无异常跨ABI、调用方保证无执行/借用描述符在途。
+- D3D11 DSO 导出 `captraw_module_shutdown_v1`：锁内销毁持久Session、delete heap `SharedGpu` 并清空槽；不再依赖静态析构释放COM。直接绕过loader原生卸载仍不会loader-lock死锁，但保留到进程退出。模块 smoke 加“加载/执行/卸载→重新加载/执行/卸载”通过，**1591 checks / 0 failures**。
+- 验证：Windows MSVC默认OFF全量**18/18**、ON全量**22/22**（4硬件门+18常规）均0 warnings；WSL GCC15全量**19/19**、0 warnings。显式CHECK总数=79,304+6=**79,310**（默认测试不构建module smoke时仍79,304含其源码）。
+- 一次ON回归时外部进程占用GPU（nvidia-smi显示97%）使pilot/session性能门exit8，0 mismatch；未放宽门槛或终止用户进程。GPU回到0%/10W后重跑ON全量**22/22通过**（pilot2.91s/session3.29s/module0.29s）。仍opt-in单算子DSO，不默认启用、未接Shell/多算子链/跨硬件总验收。
