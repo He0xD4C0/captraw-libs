@@ -3,6 +3,7 @@
 #include "captraw/d3d11.hpp"
 
 #include <cmath>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -16,9 +17,11 @@
 
 namespace captraw::d3d11 {
 
-Status saturationRgbaf32(const float* input, float* output,
-                         std::uint32_t pixels,
-                         const sat::Settings& settings) {
+Status saturationRgbaf32Ex(const float* input, float* output,
+                           std::uint32_t pixels,
+                           const sat::Settings& settings,
+                           std::uint32_t timeoutMilliseconds,
+                           CancelCheck isCancelled, void* cancelUser) {
     if (input == nullptr || output == nullptr || pixels == 0u ||
         !std::isfinite(settings.saturation) ||
         !std::isfinite(settings.vibrance)) {
@@ -28,7 +31,22 @@ Status saturationRgbaf32(const float* input, float* output,
     const auto in1 = in0 + static_cast<std::uintptr_t>(pixels) * 16u;
     const auto out0 = reinterpret_cast<std::uintptr_t>(output);
     const auto out1 = out0 + static_cast<std::uintptr_t>(pixels) * 16u;
+    if (in1 < in0 || out1 < out0) return Status::InvalidArgument;
     if (in0 < out1 && out0 < in1) return Status::InvalidArgument;
+    const auto started = std::chrono::steady_clock::now();
+    auto interrupted = [&]() -> Status {
+        if (isCancelled != nullptr && isCancelled(cancelUser) != 0)
+            return Status::Cancelled;
+        if (timeoutMilliseconds != 0u) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started);
+            if (elapsed.count() >= static_cast<long long>(timeoutMilliseconds))
+                return Status::Timeout;
+        }
+        return Status::Ok;
+    };
+    const Status before = interrupted();
+    if (before != Status::Ok) return before;
 #ifndef _WIN32
     return Status::UnsupportedPlatform;
 #else
@@ -155,6 +173,8 @@ void main(uint3 id : SV_DispatchThreadID) {
     context->CSSetShaderResources(0u, 1u, views);
     context->CSSetUnorderedAccessViews(0u, 1u, uavs, nullptr);
     context->CSSetConstantBuffers(0u, 1u, cbs);
+    const Status beforeDispatch = interrupted();
+    if (beforeDispatch != Status::Ok) return beforeDispatch;
     context->Dispatch((pixels + 63u) / 64u, 1u, 1u);
     ID3D11UnorderedAccessView* nullUav = nullptr;
     context->CSSetUnorderedAccessViews(0u, 1u, &nullUav, nullptr);
@@ -164,9 +184,21 @@ void main(uint3 id : SV_DispatchThreadID) {
         mapped.pData == nullptr) {
         return Status::DeviceError;
     }
+    const Status afterMap = interrupted();
+    if (afterMap != Status::Ok) {
+        context->Unmap(staging.Get(), 0u);
+        return afterMap;
+    }
     std::memcpy(output, mapped.pData, bytes);
     context->Unmap(staging.Get(), 0u);
     return Status::Ok;
 #endif
+}
+
+Status saturationRgbaf32(const float* input, float* output,
+                         std::uint32_t pixels,
+                         const sat::Settings& settings) {
+    return saturationRgbaf32Ex(input, output, pixels, settings, 0u, nullptr,
+                               nullptr);
 }
 } // namespace captraw::d3d11

@@ -15,7 +15,23 @@ enum class Status : std::uint8_t {
     InvalidArgument = 2,
     Unavailable = 3,
     DeviceError = 4,
+    Cancelled = 5,
+    Timeout = 6,
 };
+
+// Cooperative cancellation callback: non-zero requests cancellation.
+using CancelCheck = std::int32_t (*)(void* user);
+
+// Extended entry with cooperative cancellation/timeout at task boundaries
+// (before device creation, before Dispatch, and after Map before copying
+// output). timeoutMilliseconds == 0 disables timeout. D3D11 compute dispatch
+// is not interrupted mid-kernel; cancellation after Map discards the readback
+// result without copying, but GPU work already submitted is not rolled back.
+Status saturationRgbaf32Ex(const float* input, float* output,
+                           std::uint32_t pixels,
+                           const sat::Settings& settings,
+                           std::uint32_t timeoutMilliseconds,
+                           CancelCheck isCancelled, void* cancelUser);
 
 // Converts `pixels` RGBA32F pixels in place-compatible row-major input to
 // output using D3D11 Compute Shader 5.0 (Windows hardware D3D11 device only).

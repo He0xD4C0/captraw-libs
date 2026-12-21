@@ -2,10 +2,13 @@
 // Copyright (C) 2026 CaptRAW Contributors
 #include "captraw/d3d11.hpp"
 #include "captraw/saturation.hpp"
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <thread>
 #include <vector>
 
 int main() {
@@ -33,6 +36,29 @@ int main() {
     if (captraw::d3d11::saturationRgbaf32(in.data(), out.data(), count,
             {std::numeric_limits<float>::quiet_NaN(), 20.0f}) != S::InvalidArgument) return 4;
     if (captraw::d3d11::saturationRgbaf32(in.data(), out.data(), count, settings) != S::Ok) return 5;
+    int cancelCalls = 0;
+    auto preCancel = [](void* data) -> std::int32_t {
+        ++*static_cast<int*>(data);
+        return 1;
+    };
+    std::fill(out.begin(), out.end(), 777.0f);
+    if (captraw::d3d11::saturationRgbaf32Ex(in.data(), out.data(), count,
+            settings, 0u, preCancel, &cancelCalls) != S::Cancelled) return 10;
+    if (cancelCalls != 1 || out[0] != 777.0f) return 11;
+    cancelCalls = 0;
+    if (captraw::d3d11::saturationRgbaf32Ex(in.data(), out.data(), count,
+            settings, 0u, preCancel, &cancelCalls) != S::Cancelled) return 12;
+    std::fill(out.begin(), out.end(), 777.0f);
+    auto slowCancel = [](void* data) -> std::int32_t {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ++*static_cast<int*>(data);
+        return 0;
+    };
+    cancelCalls = 0;
+    if (captraw::d3d11::saturationRgbaf32Ex(in.data(), out.data(), count,
+            settings, 1u, slowCancel, &cancelCalls) != S::Timeout) return 13;
+    if (out[0] != 777.0f) return 14;
+    if (captraw::d3d11::saturationRgbaf32(in.data(), out.data(), count, settings) != S::Ok) return 15;
     int bad = 0;
     for (std::uint32_t i = 0; i < count; ++i) {
         if (out[i * 4u + 3] != ref[i * 4u + 3]) return 6;
