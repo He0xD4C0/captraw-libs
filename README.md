@@ -1947,3 +1947,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 新WIN32 DSO `captraw_chmixer_d3d11_module`（module `captraw.modules.chmixer.d3d11` v1、operator `captraw.chmixer` backend D3D11），链接captraw_kernel/captraw_d3d11/captraw_chmixer。0/40/64字节参数解码与`buildChannelMixerMatrix`均复用CPU权威；GPU共享Session执行矩阵、ROI/stride/padding/overlap/in-place/取消/DeviceLost/shutdown同既有模块。无效mode/长度/越界系数/非有限矩阵拒绝且不写。primaries/chroma解码与构建委托CPU但本轮smoke仅验证0/40字节路径。
 - `captraw_d3d11_chmixer_module_hardware`：真实GTX1070加载descriptor/backend、40字节矩阵混合负clamp/padding、0字节默认identity clamp、非法参数不写、null request、卸载重载，**37 checks/0fail**；MSVC build 0warnings，WSL全量19/19 0warnings，总CAPTRAW_CHECK82,060。未注册性能门/未默认启用；外部GPU占用约98%期间未重跑全量ON性能门。
+
+
+### chmixer DSO 64字节 primaries 与取消补测（新 Goal Round22）
+
+- 扩充`captraw_d3d11_chmixer_module_smoke`：构造64字节primaries payload（mode1、identity rgbToXyz、tweaks0），CPU `buildChannelMixerMatrix`/`applyChannelMixerRgb`作参考、GPU输出相对/绝对容差1e-4；非法hueTweak101拒绝不写；恢复合法40字节参数后预取消返回CANCELLED且sentinel不变。smoke **53 checks/0fail**（原37+16），MSVC build0warnings，总CAPTRAW_CHECK82,076。
+- 调试记录：新smoke最初漏链captraw_chmixer导致LNK2019（修CMake测试链接）；取消用例因前一越界系数5001污染同一payload先报InvalidArgument（恢复500后通过）。均非产品逻辑缺陷；外部GPU负载下仍未重跑全量性能门。

@@ -450,7 +450,8 @@ if(WIN32)
                 $<TARGET_FILE:captraw_exposure_d3d11_module>)
         add_executable(captraw_d3d11_chmixer_module_smoke
             tests/d3d11_chmixer_module_smoke.cpp)
-        target_link_libraries(captraw_d3d11_chmixer_module_smoke PRIVATE captraw_kernel)
+        target_link_libraries(captraw_d3d11_chmixer_module_smoke PRIVATE
+            captraw_kernel captraw_chmixer)
         set_target_properties(captraw_d3d11_chmixer_module_smoke PROPERTIES
             CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
         target_compile_options(captraw_d3d11_chmixer_module_smoke PRIVATE
