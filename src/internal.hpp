@@ -86,7 +86,8 @@ inline bool pixel_format_is_known(captraw_pixel_format format) noexcept {
 }
 
 inline bool backend_is_known(captraw_backend backend) noexcept {
-    return backend == CAPTRAW_BACKEND_CPU || backend == CAPTRAW_BACKEND_VULKAN;
+    return backend == CAPTRAW_BACKEND_CPU || backend == CAPTRAW_BACKEND_VULKAN ||
+           backend == CAPTRAW_BACKEND_D3D11;
 }
 
 inline bool status_is_known(captraw_status status) noexcept {

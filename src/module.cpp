@@ -16,8 +16,9 @@ CAPTRAW_KERNEL_API captraw_status captraw_module_manifest_validate(
         manifest->origin == nullptr || manifest->origin[0] == '\0') {
         return CAPTRAW_ERR_INVALID_MODULE;
     }
-    const uint32_t known_backends =
-        CAPTRAW_BACKEND_FLAG_CPU | CAPTRAW_BACKEND_FLAG_VULKAN;
+    const uint32_t known_backends = CAPTRAW_BACKEND_FLAG_CPU |
+                                    CAPTRAW_BACKEND_FLAG_VULKAN |
+                                    CAPTRAW_BACKEND_FLAG_D3D11;
     if (manifest->backend_mask == 0u ||
         (manifest->backend_mask & ~known_backends) != 0u) {
         return CAPTRAW_ERR_INVALID_MODULE;

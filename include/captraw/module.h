@@ -12,7 +12,10 @@ extern "C" {
 typedef enum captraw_backend {
     CAPTRAW_BACKEND_UNKNOWN = 0,
     CAPTRAW_BACKEND_CPU = 1,
-    CAPTRAW_BACKEND_VULKAN = 2
+    CAPTRAW_BACKEND_VULKAN = 2,
+    // Additive Windows D3D11 compute backend (no change to existing values
+    // or ABI major).
+    CAPTRAW_BACKEND_D3D11 = 3
 } captraw_backend;
 
 CAPTRAW_KERNEL_STATIC_ASSERT(
@@ -20,6 +23,7 @@ CAPTRAW_KERNEL_STATIC_ASSERT(
 
 #define CAPTRAW_BACKEND_FLAG_CPU UINT32_C(0x1)
 #define CAPTRAW_BACKEND_FLAG_VULKAN UINT32_C(0x2)
+#define CAPTRAW_BACKEND_FLAG_D3D11 UINT32_C(0x4)
 
 /* Module descriptor fields. All strings are borrowed, NUL-terminated UTF-8
  * with static or module lifetime. id must be 1..127 bytes from

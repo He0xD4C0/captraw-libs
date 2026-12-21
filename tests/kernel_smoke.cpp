@@ -507,7 +507,9 @@ void test_module_manifest() {
     manifest.abi_version = {
         CAPTRAW_KERNEL_ABI_MAJOR, CAPTRAW_KERNEL_ABI_MINOR,
         CAPTRAW_KERNEL_ABI_PATCH};
-    manifest.backend_mask = CAPTRAW_BACKEND_FLAG_CPU | CAPTRAW_BACKEND_FLAG_VULKAN;
+    manifest.backend_mask = CAPTRAW_BACKEND_FLAG_CPU |
+                            CAPTRAW_BACKEND_FLAG_VULKAN |
+                            CAPTRAW_BACKEND_FLAG_D3D11;
     manifest.license = "GPL-3.0-or-later";
     manifest.origin = "CaptRAW Contributors";
     CHECK(captraw_module_manifest_validate(&manifest) == CAPTRAW_OK);
@@ -540,6 +542,8 @@ void test_module_manifest() {
           CAPTRAW_ERR_INVALID_MODULE);
     changed = manifest;
     changed.backend_mask = CAPTRAW_BACKEND_FLAG_VULKAN;
+    CHECK(captraw_module_manifest_validate(&changed) == CAPTRAW_OK);
+    changed.backend_mask = CAPTRAW_BACKEND_FLAG_D3D11;
     CHECK(captraw_module_manifest_validate(&changed) == CAPTRAW_OK);
 
     changed = manifest;
@@ -728,6 +732,11 @@ void test_brightness_and_executor() {
     vulkan_op.backend = CAPTRAW_BACKEND_VULKAN;
     CHECK(captraw_operator_descriptor_validate(&vulkan_op) == CAPTRAW_OK);
     CHECK(captraw_execute_serial(&vulkan_op, &in_view, &out_view, nullptr) ==
+          CAPTRAW_ERR_UNSUPPORTED_BACKEND);
+    captraw_operator_descriptor d3d11_op = *op;
+    d3d11_op.backend = CAPTRAW_BACKEND_D3D11;
+    CHECK(captraw_operator_descriptor_validate(&d3d11_op) == CAPTRAW_OK);
+    CHECK(captraw_execute_serial(&d3d11_op, &in_view, &out_view, nullptr) ==
           CAPTRAW_ERR_UNSUPPORTED_BACKEND);
     captraw_operator_descriptor broken_op = *op;
     broken_op.execute = nullptr;
