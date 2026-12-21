@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 CaptRAW Contributors
 #include "captraw/d3d11.hpp"
+#include "captraw/chmixer.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cmath>
@@ -88,6 +89,23 @@ int main() {
     if (captraw::d3d11::chmixerRgbaf32WithFallback(
             badMatrix, mixIn, fallbackOut, 1u, 0u, nullptr, nullptr,
             &usedGpu) != S::InvalidArgument || usedGpu || fallbackOut[0] != 777.0f) return 18;
+    const float chainMatrix[9] = {0.5f, 0.25f, 0.25f, 0.25f, 0.5f, 0.25f, 0.25f, 0.25f, 0.5f};
+    usedGpu = true;
+    if (captraw::d3d11::saturationChmixerWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            chainMatrix, 0u, nullptr, nullptr, &usedGpu) != S::Ok ||
+        usedGpu) return 19;
+    captraw::chmixer::Matrix3f chainM{};
+    for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) chainM.m[r][c] = chainMatrix[r * 3 + c];
+    float er = rr, eg = rg, eb = rb;
+    captraw::chmixer::applyChannelMixerRgb(chainM, er, eg, eb);
+    if (fallbackOut[0] != er || fallbackOut[1] != eg || fallbackOut[2] != eb ||
+        fallbackOut[3] != in[3]) return 20;
+    usedGpu = true;
+    if (captraw::d3d11::saturationChmixerWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            badMatrix, 0u, nullptr, nullptr, &usedGpu) != S::InvalidArgument ||
+        usedGpu || fallbackOut[0] != er) return 21;
     std::printf("captraw_d3d11_saturation_stub_smoke: ok\n");
     return 0;
 }

@@ -1132,4 +1132,66 @@ Status chmixerRgbaf32WithFallback(
         return Status::AllocationFailed;
     }
 }
+
+Status saturationChmixerWithFallback(
+    const float* input, float* output, std::uint32_t pixels,
+    const sat::Settings& settings, const std::array<float, 3>& luminanceRow,
+    const float* matrix, std::uint32_t timeoutMilliseconds,
+    CancelCheck isCancelled, void* cancelUser, bool* usedGpu) {
+    if (usedGpu != nullptr) *usedGpu = false;
+    const Status valid = validateInput(input, output, pixels, settings);
+    if (valid != Status::Ok) return valid;
+    if (matrix == nullptr || !std::isfinite(luminanceRow[0]) ||
+        !std::isfinite(luminanceRow[1]) || !std::isfinite(luminanceRow[2]))
+        return Status::InvalidArgument;
+    for (std::uint32_t i = 0u; i < 9u; ++i)
+        if (!std::isfinite(matrix[i])) return Status::InvalidArgument;
+    const auto started = std::chrono::steady_clock::now();
+    Session* session = nullptr;
+    Status status = createSession(&session);
+    if (status == Status::Ok) {
+        status = saturationChmixerSession(
+            session, input, output, pixels, settings, luminanceRow, matrix,
+            timeoutMilliseconds, isCancelled, cancelUser);
+        destroySession(session);
+        if (status == Status::Ok) {
+            if (usedGpu != nullptr) *usedGpu = true;
+            return Status::Ok;
+        }
+    }
+    if (!recoverableWithCpu(status)) return status;
+    status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                             cancelUser);
+    if (status != Status::Ok) return status;
+    try {
+        std::vector<float> staged(
+            input, input + static_cast<std::size_t>(pixels) * 4u);
+        captraw::chmixer::Matrix3f mat{};
+        for (std::uint32_t row = 0u; row < 3u; ++row)
+            for (std::uint32_t col = 0u; col < 3u; ++col)
+                mat.m[row][col] = matrix[row * 3u + col];
+        for (std::uint32_t i = 0u; i < pixels; ++i) {
+            if ((i & 255u) == 0u) {
+                status = interruptStatus(started, timeoutMilliseconds,
+                                         isCancelled, cancelUser);
+                if (status != Status::Ok) return status;
+            }
+            float r = staged[i * 4u], g = staged[i * 4u + 1u],
+                  b = staged[i * 4u + 2u];
+            if (sat::apply(r, g, b, luminanceRow, settings) !=
+                sat::Status::Ok)
+                return Status::InvalidArgument;
+            captraw::chmixer::applyChannelMixerRgb(mat, r, g, b);
+            staged[i * 4u] = r; staged[i * 4u + 1u] = g; staged[i * 4u + 2u] = b;
+        }
+        status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                                 cancelUser);
+        if (status != Status::Ok) return status;
+        std::memcpy(output, staged.data(),
+                    static_cast<std::size_t>(pixels) * 16u);
+        return Status::Ok;
+    } catch (const std::bad_alloc &) {
+        return Status::AllocationFailed;
+    }
+}
 } // namespace captraw::d3d11

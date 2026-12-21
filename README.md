@@ -1975,3 +1975,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 新增`saturationChmixerSession(session,input,output,pixels,settings,row,matrix,timeout,cancel,user)`：复用既有Session/output SRV/mid UAV/chmixerCb，一次输入上传→saturation写output→chmixer读output写mid→一次读回；有限row/有限矩阵/RGB有限输入、alpha保留、取消/超时/DeviceLost/预算与不写部分输出同既有链。仍显式opt-in，未加DSO组合/CPU fallback/性能门。
 - Windows GTX1070 provider smoke扩4097像素对照CPU `applyChannelMixerRgb(ref saturation)`容差0.1、alpha精确、NaN矩阵拒绝不写：bad=0 rc0 build0warnings；WSL全量19/19 0warnings；总CHECK82,076（新增断言return码）。外部GPU约98%高占用未跑性能门。
+
+
+### saturation→chmixer 链式CPU回退（新 Goal Round27）
+
+- 新增`saturationChmixerWithFallback`：GPU链成功usedGpu=true；恢复类错误回退CPU暂存逐像素sat::apply(settings,row)+applyChannelMixerRgb，取消/超时周期检查、最终一次memcpy；InvalidArgument/Cancelled/Timeout不回退。WSL stub验证Unsupported→CPU fallback与CPU权威结果位一致、usedGpu=false、NaN矩阵拒绝不写；Windows GTX1070 provider smoke验证GPU成功usedGpu=true与CPU参考tol0.1/alpha、NaN矩阵不写。Windows 4097 bad=0 rc0 0warnings，WSL19/19 0warnings；总CHECK82,076。未接入DSO/性能门/产品自动路由。

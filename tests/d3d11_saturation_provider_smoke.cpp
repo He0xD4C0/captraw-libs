@@ -279,6 +279,28 @@ int main() {
                 session, in.data(), chainOut.data(), count, settings,
                 captraw::sat::kSrgbDefaultLuminance, badMatrix) !=
                 S::InvalidArgument || chainOut[0] != 777.0f) return 82;
+        bool usedGpu = false;
+        std::fill(chainOut.begin(), chainOut.end(), 777.0f);
+        if (captraw::d3d11::saturationChmixerWithFallback(
+                in.data(), chainOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, matrix, 0u, nullptr,
+                nullptr, &usedGpu) != S::Ok || !usedGpu) return 83;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float refR = ref[i * 4u], refG = ref[i * 4u + 1u], refB = ref[i * 4u + 2u];
+            float r = refR, g = refG, b = refB;
+            captraw::chmixer::applyChannelMixerRgb(m, r, g, b);
+            if (std::fabs(chainOut[i * 4u] - r) > 0.1f ||
+                std::fabs(chainOut[i * 4u + 1u] - g) > 0.1f ||
+                std::fabs(chainOut[i * 4u + 2u] - b) > 0.1f) return 84;
+            if (chainOut[i * 4u + 3u] != ref[i * 4u + 3u]) return 85;
+        }
+        std::fill(chainOut.begin(), chainOut.end(), 777.0f);
+        usedGpu = true;
+        if (captraw::d3d11::saturationChmixerWithFallback(
+                in.data(), chainOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, badMatrix, 0u, nullptr,
+                nullptr, &usedGpu) != S::InvalidArgument || usedGpu ||
+            chainOut[0] != 777.0f) return 86;
     }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
