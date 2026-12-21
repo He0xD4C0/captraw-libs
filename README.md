@@ -2007,3 +2007,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### saturation→chmixer 正式硬件性能门（新 Goal Round36）
 
 - threshold脚本支持PILOT_CHAIN_CHMIXER=ON→`--chain-chmixer`，CMake注册可选CTest `captraw_d3d11_chain_chmixer_hardware`（4097 smoke+三次1M/21≥1.5×）。GPU占用约36%时先独立三轮均通过：speedup P50 3.351×/3.386×/3.355×、P9593.204×/3.355×/3.269×；正式全量ON **26/26 CTest 0warnings**中该门跑到0mismatch/maxAbs0.01171875，GPU P50 11.22–13.11ms，speedup P50 2.491×/2.794×/2.979×、P952.372×/2.527×/3.630×，三次thresholdPassed=true。之前98%高争用结果仅记录共享抢占，不是本征结论。已注册为可选正式硬件门。
+
+
+### chmixer DSO布局与逐行取消覆盖（新 Goal Round41）
+
+- smoke扩到137checks：4×2 RGB缓冲width4、row stride15带padding，ROI{1,0,2,2}外padding/未选像素保持sentinel，ROI内按CPU buildChannelMixerMatrix(500/250/250)权威参考精确匹配；同视图in-place矩阵/clamp正确；输入与output.data()+3非相同重叠拒绝且原数据不变；取消回调第2行返回1时Cancelled且全部输出sentinel。修复测试仅：取消callback隐藏C typedef需命名函数；参考矩阵误用先前primaries值改按相同RGB参数构建。MSVC build0warnings，GTX1070 137checks/0fail；总显式CHECK82,160。未新增性能/fallback变化。
