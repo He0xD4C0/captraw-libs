@@ -1823,3 +1823,10 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 `captraw_dcp_tables` 数学，白平衡模块（`captraw_whitebalance_module`）链接并使用 ART
 派生的 `captraw_colortemp` 数学，二者整体均以 GPL-3.0-or-later 分发（manifest 亦声明
 该许可）。
+
+
+## Windows 老显卡 D3D11 Compute 饱和度 pilot（Round100）
+
+- `tools/d3d11_saturation_pilot.cpp`（仅 WIN32 构建，链接 `captraw_saturation d3d11 d3dcompiler dxgi`，无外部运行时）：D3D11 hardware FL11.0 + SM5.0 HLSL 按 `captraw::sat::apply` 公式执行 saturation +50/vibrance +20 并保留 alpha，`D3DCompile` 运行期编译 CS，StructuredBuffer/RWStructuredBuffer + staging readback。
+- 真实 GTX 1070 结果（1,048,576 pixels，21 samples，`--require-threshold --json`）：**0 mismatches、maxAbsError 0.0234375（容差 0.25）、exit 0**；CPU P50/P95 **30.9175/43.8055 ms**，GPU P50/P95 **1.6389/1.7534 ms**，speedup P50 **18.8648×**、P95 **24.9832×**，均达 1.5× 门槛。4096 pixels/5 samples：0 mismatch、maxAbsError 0.015625、speedup P50 1.641×/P95 1.323×（小图未要求门槛）。
+- 边界：这是 pilot/单算子常驻 buffer 测量，不是产品后端；未接多算子链、staging 上传耗时、取消/超时/device-lost、预算与模块 ABI，未跨硬件。仅 Windows D3D11 后备，不替代 Vulkan 跨平台后端或 macOS。浮点 GPU `pow` 与 CPU `std::pow` 差异在 0.25 容差内。
