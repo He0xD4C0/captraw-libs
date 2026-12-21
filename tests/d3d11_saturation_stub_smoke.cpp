@@ -3,6 +3,7 @@
 #include "captraw/d3d11.hpp"
 #include <cstdint>
 #include <cstdio>
+#include <cmath>
 
 int main() {
     using S = captraw::d3d11::Status;
@@ -29,6 +30,33 @@ int main() {
     if (captraw::d3d11::saturationRgbaf32Ex(in, out, 1u, settings, 0u,
                                              cancel, &calls) != S::Cancelled) return 5;
     if (calls != 1 || out[0] != 777.0f) return 6;
+    bool usedGpu = true;
+    float fallbackOut[4] = {777.0f, 777.0f, 777.0f, 777.0f};
+    if (captraw::d3d11::saturationRgbaf32WithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            0u, nullptr, nullptr, &usedGpu) != S::Ok || usedGpu) return 9;
+    float rr = in[0], rg = in[1], rb = in[2];
+    if (captraw::sat::apply(rr, rg, rb, captraw::sat::kSrgbDefaultLuminance,
+                            settings) != captraw::sat::Status::Ok ||
+        fallbackOut[0] != rr || fallbackOut[1] != rg || fallbackOut[2] != rb ||
+        fallbackOut[3] != in[3]) return 10;
+    usedGpu = true;
+    if (captraw::d3d11::exposureRgbaf32WithFallback(
+            in, fallbackOut, 1u, 1.0f, 0u, nullptr, nullptr, &usedGpu) != S::Ok ||
+        usedGpu || fallbackOut[0] != in[0] * 2.0f ||
+        fallbackOut[1] != in[1] * 2.0f || fallbackOut[2] != in[2] * 2.0f ||
+        fallbackOut[3] != in[3]) return 11;
+    for (float &value : fallbackOut) value = 777.0f;
+    calls = 0;
+    usedGpu = true;
+    if (captraw::d3d11::saturationRgbaf32WithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            0u, cancel, &calls, &usedGpu) != S::Cancelled ||
+        usedGpu || calls != 1 || fallbackOut[0] != 777.0f) return 12;
+    usedGpu = true;
+    if (captraw::d3d11::exposureRgbaf32WithFallback(
+            in, fallbackOut, 1u, 16.1f, 0u, nullptr, nullptr, &usedGpu) !=
+            S::InvalidArgument || usedGpu || fallbackOut[0] != 777.0f) return 13;
     std::printf("captraw_d3d11_saturation_stub_smoke: ok\n");
     return 0;
 }

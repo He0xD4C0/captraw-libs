@@ -1918,3 +1918,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 - Session增加output SRV、mid UAV buffer与独立exposureCb；容量预算仍每buffer计算，链多一个device中间buffer。`saturationExposureSession`在一次输入上传后依次dispatch saturationRow→exposure（设备中间驻留）再一次读回；显式有限row、ev[-16,16]、输入RGB有限、alpha保留、取消/超时/错误不写输出。仍共享持久device/context/views。
 - `d3d11_session_bench --chain` CPU执行sat::apply后再EV1 gain2，GPU调saturationExposureSession；可选CTest `captraw_d3d11_chain_hardware`复用4097 smoke+三次1M/21门槛。GTX1070：0 mismatch/maxAbs0.046875，run1 CPU42.55/49.61ms GPU10.45/16.15ms speedup4.072×/3.072×；run2 CPU31.35/109.14 GPU10.36/16.32 speedup3.026×/6.688×；run3 CPU30.86/36.98 GPU9.92/12.24 speedup3.111×/3.021×，三次均thresholdPassed=true。
 - Windows MSVC ON全量 **24/24 0warnings**（6 D3D11硬件门+18常规），WSL GCC全量19/19 0warnings；新增断言为return码不改显式CHECK总82,023。仍opt-in链式API，未默认启用/自动算子图/更多算子/跨硬件。
+
+
+### DeviceLost 与自动 CPU 回退入口（新 Goal Round7）
+
+- Status新增`DeviceLost=9`；Session.lost在入口及Map失败通过D3D11 GetDeviceRemovedReason检测。新增 `saturationRgbaf32WithFallback` / `exposureRgbaf32WithFallback`：GPU成功返回Ok且usedGpu=true；UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed可回退CPU暂存计算，成功才提交输出；InvalidArgument/Cancelled/Timeout不静默回退、不写部分输出。CPU回退保留saturation显式行/有限输入校验及exposure double gain乘法语义，定期poll取消/超时。
+- Windows provider smoke验证auto saturation/exposure GPU成功usedGpu=true及预取消usedGpu=false不写；WSL stub强制createSession UnsupportedPlatform，验证CPU fallback usedGpu=false、sat结果与CPU apply位一致、exposure×2一致、取消不写、越界EV InvalidArgument。Win MSVC ON全量24/24 0warnings、WSL19/19 0warnings。未注入真实D3D设备移除故障；未自动启用或接入Shell默认backend。

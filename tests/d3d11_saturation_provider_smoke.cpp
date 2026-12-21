@@ -229,6 +229,39 @@ int main() {
     if (captraw::d3d11::sessionCapacityPixels(nullptr) != 0u) return 40;
     if (captraw::d3d11::saturationSession(nullptr, in.data(), out.data(),
                                            count, settings) != S::InvalidArgument) return 41;
+    {
+        std::vector<float> autoOut(count * 4u, 777.0f);
+        bool usedGpu = false;
+        if (captraw::d3d11::saturationRgbaf32WithFallback(
+                in.data(), autoOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, 0u, nullptr, nullptr,
+                &usedGpu) != S::Ok || !usedGpu) return 60;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            for (std::uint32_t c = 0; c < 3u; ++c) {
+                if (std::fabs(autoOut[i * 4u + c] - ref[i * 4u + c]) > 0.25f)
+                    return 61;
+            }
+            if (autoOut[i * 4u + 3u] != ref[i * 4u + 3u]) return 62;
+        }
+        usedGpu = false;
+        if (captraw::d3d11::exposureRgbaf32WithFallback(
+                in.data(), autoOut.data(), count, 1.0f, 0u, nullptr, nullptr,
+                &usedGpu) != S::Ok || !usedGpu) return 63;
+        for (std::uint32_t i = 0; i < count * 4u; ++i) {
+            const float want = i % 4u == 3u ? in[i] : in[i] * 2.0f;
+            const double tolerance = i % 4u == 3u ? 0.0 :
+                std::fabs(static_cast<double>(want)) * 2e-6 + 1e-6;
+            if (std::fabs(static_cast<double>(autoOut[i]) - want) > tolerance) return 64;
+        }
+        std::fill(autoOut.begin(), autoOut.end(), 777.0f);
+        usedGpu = true;
+        cancelCalls = 0;
+        if (captraw::d3d11::saturationRgbaf32WithFallback(
+                in.data(), autoOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, 0u, preCancel,
+                &cancelCalls, &usedGpu) != S::Cancelled || usedGpu ||
+            cancelCalls != 1 || autoOut[0] != 777.0f) return 65;
+    }
     std::printf("captraw_d3d11_saturation_provider_smoke: pixels=%u bad=%d\n", count, bad);
     return bad == 0 ? 0 : 7;
 }

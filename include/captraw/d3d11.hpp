@@ -19,6 +19,7 @@ enum class Status : std::uint8_t {
     Timeout = 6,
     BudgetExceeded = 7,
     AllocationFailed = 8,
+    DeviceLost = 9,
 };
 
 using CancelCheck = std::int32_t (*)(void* user);
@@ -102,5 +103,24 @@ Status saturationExposureSession(Session* session, const float* input,
                                  std::uint32_t timeoutMilliseconds = 0,
                                  CancelCheck isCancelled = nullptr,
                                  void* cancelUser = nullptr);
+
+// Automatic execution with staged CPU fallback. If hardware D3D11 cannot
+// create/run (UnsupportedPlatform, Unavailable, DeviceLost, DeviceError,
+// AllocationFailed, BudgetExceeded), the same operation is evaluated by the
+// CPU reference into a temporary buffer and committed only on success.
+// InvalidArgument/Cancelled/Timeout are never hidden by fallback.
+// usedGpu (optional) reports whether the GPU path produced the result.
+Status saturationRgbaf32WithFallback(
+    const float* input, float* output, std::uint32_t pixels,
+    const sat::Settings& settings,
+    const std::array<float, 3>& luminanceRow = sat::kSrgbDefaultLuminance,
+    std::uint32_t timeoutMilliseconds = 0,
+    CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
+    bool* usedGpu = nullptr);
+Status exposureRgbaf32WithFallback(
+    const float* input, float* output, std::uint32_t pixels, float ev,
+    std::uint32_t timeoutMilliseconds = 0,
+    CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
+    bool* usedGpu = nullptr);
 } // namespace captraw::d3d11
 #endif

@@ -9,6 +9,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <vector>
 
 #ifdef _WIN32
 #include <d3d11.h>
@@ -69,6 +70,7 @@ struct Session {
 #endif
     std::uint64_t maxBufferBytes = kDefaultMaxBufferBytes;
     std::uint32_t capacityPixels = 0u;
+    bool lost = false;
 };
 
 namespace {
@@ -88,6 +90,14 @@ Status interruptStatus(std::chrono::steady_clock::time_point started,
 
 #ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+
+Status deviceFailure(Session& s) {
+    if (FAILED(s.device->GetDeviceRemovedReason())) {
+        s.lost = true;
+        return Status::DeviceLost;
+    }
+    return Status::DeviceError;
+}
 
 const char* kShader = R"(
 cbuffer Params : register(b0) {
@@ -297,6 +307,13 @@ Status saturationSessionRow(Session* session, const float* input,
                          std::uint32_t timeoutMilliseconds,
                          CancelCheck isCancelled, void* cancelUser) {
     if (session == nullptr) return Status::InvalidArgument;
+#ifdef _WIN32
+    if (session->lost ||
+        FAILED(session->device->GetDeviceRemovedReason())) {
+        session->lost = true;
+        return Status::DeviceLost;
+    }
+#endif
     if (!std::isfinite(luminanceRow[0]) ||
         !std::isfinite(luminanceRow[1]) ||
         !std::isfinite(luminanceRow[2]))
@@ -339,7 +356,7 @@ Status saturationSessionRow(Session* session, const float* input,
     if (FAILED(session->context->Map(session->input.Get(), 0u,
                                      D3D11_MAP_WRITE_DISCARD, 0u, &mapped)) ||
         mapped.pData == nullptr) {
-        return Status::DeviceError;
+        return deviceFailure(*session);
     }
     std::memcpy(mapped.pData, input, bytes);
     session->context->Unmap(session->input.Get(), 0u);
@@ -361,7 +378,7 @@ Status saturationSessionRow(Session* session, const float* input,
     if (FAILED(session->context->Map(session->staging.Get(), 0u,
                                      D3D11_MAP_READ, 0u, &mapped)) ||
         mapped.pData == nullptr) {
-        return Status::DeviceError;
+        return deviceFailure(*session);
     }
     status = interrupted();
     if (status == Status::Ok)
@@ -440,6 +457,13 @@ Status exposureSession(Session* session, const float* input, float* output,
                        std::uint32_t timeoutMilliseconds,
                        CancelCheck isCancelled, void* cancelUser) {
     if (session == nullptr) return Status::InvalidArgument;
+#ifdef _WIN32
+    if (session->lost ||
+        FAILED(session->device->GetDeviceRemovedReason())) {
+        session->lost = true;
+        return Status::DeviceLost;
+    }
+#endif
     const Status valid = validateExposure(input, output, pixels, ev);
     if (valid != Status::Ok) return valid;
     const auto started = std::chrono::steady_clock::now();
@@ -473,7 +497,7 @@ Status exposureSession(Session* session, const float* input, float* output,
     if (FAILED(session->context->Map(session->input.Get(), 0u,
                                      D3D11_MAP_WRITE_DISCARD, 0u, &mapped)) ||
         mapped.pData == nullptr) {
-        return Status::DeviceError;
+        return deviceFailure(*session);
     }
     std::memcpy(mapped.pData, input, bytes);
     session->context->Unmap(session->input.Get(), 0u);
@@ -495,7 +519,7 @@ Status exposureSession(Session* session, const float* input, float* output,
     if (FAILED(session->context->Map(session->staging.Get(), 0u,
                                      D3D11_MAP_READ, 0u, &mapped)) ||
         mapped.pData == nullptr) {
-        return Status::DeviceError;
+        return deviceFailure(*session);
     }
     status = interrupted();
     if (status == Status::Ok)
@@ -537,6 +561,13 @@ Status saturationExposureSession(Session* session, const float* input,
                                  float ev, std::uint32_t timeoutMilliseconds,
                                  CancelCheck isCancelled, void* cancelUser) {
     if (session == nullptr) return Status::InvalidArgument;
+#ifdef _WIN32
+    if (session->lost ||
+        FAILED(session->device->GetDeviceRemovedReason())) {
+        session->lost = true;
+        return Status::DeviceLost;
+    }
+#endif
     const Status valid = validateInput(input, output, pixels, settings);
     if (valid != Status::Ok) return valid;
     if (!std::isfinite(luminanceRow[0]) ||
@@ -562,7 +593,7 @@ Status saturationExposureSession(Session* session, const float* input,
     if (FAILED(session->context->Map(session->input.Get(), 0u,
                                      D3D11_MAP_WRITE_DISCARD, 0u, &mapped)) ||
         mapped.pData == nullptr) {
-        return Status::DeviceError;
+        return deviceFailure(*session);
     }
     std::memcpy(mapped.pData, input, bytes);
     session->context->Unmap(session->input.Get(), 0u);
@@ -622,7 +653,7 @@ Status saturationExposureSession(Session* session, const float* input,
     if (FAILED(session->context->Map(session->staging.Get(), 0u,
                                      D3D11_MAP_READ, 0u, &mapped)) ||
         mapped.pData == nullptr) {
-        return Status::DeviceError;
+        return deviceFailure(*session);
     }
     status = interrupted();
     if (status == Status::Ok)
@@ -630,5 +661,126 @@ Status saturationExposureSession(Session* session, const float* input,
     session->context->Unmap(session->staging.Get(), 0u);
     return status;
 #endif
+}
+
+namespace {
+bool recoverableWithCpu(Status status) noexcept {
+    switch (status) {
+    case Status::UnsupportedPlatform:
+    case Status::Unavailable:
+    case Status::DeviceError:
+    case Status::DeviceLost:
+    case Status::BudgetExceeded:
+    case Status::AllocationFailed:
+        return true;
+    default:
+        return false;
+    }
+}
+} // namespace
+
+Status saturationRgbaf32WithFallback(
+    const float* input, float* output, std::uint32_t pixels,
+    const sat::Settings& settings, const std::array<float, 3>& luminanceRow,
+    std::uint32_t timeoutMilliseconds, CancelCheck isCancelled,
+    void* cancelUser, bool* usedGpu) {
+    if (usedGpu != nullptr) *usedGpu = false;
+    const Status valid = validateInput(input, output, pixels, settings);
+    if (valid != Status::Ok) return valid;
+    if (!std::isfinite(luminanceRow[0]) ||
+        !std::isfinite(luminanceRow[1]) ||
+        !std::isfinite(luminanceRow[2]))
+        return Status::InvalidArgument;
+    const auto started = std::chrono::steady_clock::now();
+    Session* session = nullptr;
+    Status status = createSession(&session);
+    if (status == Status::Ok) {
+        status = saturationSessionRow(session, input, output, pixels, settings,
+                                      luminanceRow, timeoutMilliseconds,
+                                      isCancelled, cancelUser);
+        destroySession(session);
+        if (status == Status::Ok) {
+            if (usedGpu != nullptr) *usedGpu = true;
+            return Status::Ok;
+        }
+    }
+    if (!recoverableWithCpu(status)) return status;
+    status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                             cancelUser);
+    if (status != Status::Ok) return status;
+    try {
+        std::vector<float> staged(
+            input, input + static_cast<std::size_t>(pixels) * 4u);
+        for (std::uint32_t i = 0u; i < pixels; ++i) {
+            if ((i & 255u) == 0u) {
+                status = interruptStatus(started, timeoutMilliseconds,
+                                         isCancelled, cancelUser);
+                if (status != Status::Ok) return status;
+            }
+            float r = staged[i * 4u], g = staged[i * 4u + 1u],
+                  b = staged[i * 4u + 2u];
+            if (sat::apply(r, g, b, luminanceRow, settings) !=
+                sat::Status::Ok)
+                return Status::InvalidArgument;
+            staged[i * 4u] = r; staged[i * 4u + 1u] = g; staged[i * 4u + 2u] = b;
+        }
+        status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                                 cancelUser);
+        if (status != Status::Ok) return status;
+        std::memcpy(output, staged.data(),
+                    static_cast<std::size_t>(pixels) * 16u);
+        return Status::Ok;
+    } catch (const std::bad_alloc &) {
+        return Status::AllocationFailed;
+    }
+}
+
+Status exposureRgbaf32WithFallback(
+    const float* input, float* output, std::uint32_t pixels, float ev,
+    std::uint32_t timeoutMilliseconds, CancelCheck isCancelled,
+    void* cancelUser, bool* usedGpu) {
+    if (usedGpu != nullptr) *usedGpu = false;
+    const Status valid = validateExposure(input, output, pixels, ev);
+    if (valid != Status::Ok) return valid;
+    const auto started = std::chrono::steady_clock::now();
+    Session* session = nullptr;
+    Status status = createSession(&session);
+    if (status == Status::Ok) {
+        status = exposureSession(session, input, output, pixels, ev,
+                                 timeoutMilliseconds, isCancelled, cancelUser);
+        destroySession(session);
+        if (status == Status::Ok) {
+            if (usedGpu != nullptr) *usedGpu = true;
+            return Status::Ok;
+        }
+    }
+    if (!recoverableWithCpu(status)) return status;
+    status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                             cancelUser);
+    if (status != Status::Ok) return status;
+    try {
+        std::vector<float> staged(
+            input, input + static_cast<std::size_t>(pixels) * 4u);
+        const double factor = std::exp2(static_cast<double>(ev));
+        for (std::uint32_t i = 0u; i < pixels; ++i) {
+            if ((i & 255u) == 0u) {
+                status = interruptStatus(started, timeoutMilliseconds,
+                                         isCancelled, cancelUser);
+                if (status != Status::Ok) return status;
+            }
+            for (std::uint32_t c = 0u; c < 3u; ++c) {
+                staged[i * 4u + c] = static_cast<float>(
+                    static_cast<double>(staged[i * 4u + c]) * factor);
+            }
+        }
+        status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                                 cancelUser);
+        if (status != Status::Ok) return status;
+        std::memcpy(output, staged.data(),
+                    static_cast<std::size_t>(pixels) * 16u);
+        return Status::Ok;
+    } catch (const std::bad_alloc &) {
+        return Status::AllocationFailed;
+    }
 }
 } // namespace captraw::d3d11
