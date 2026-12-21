@@ -1957,5 +1957,10 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 ### chmixer CPU 回退入口（新 Goal Round23）
 
-- 新增`chmixerRgbaf32WithFallback(matrix,input,output,pixels,timeout,cancel,user,usedGpu?)`：GPU成功usedGpu=true；UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed回退CPU暂存`cmyapplyChannelMixerRgb`逐像素（NaN/负clamp与CPU权威一致），最终取消/超时检查通过才memcpy；InvalidArgument/Cancelled/Timeout不回退不写。captraw_d3d11链接captraw_chmixer。
+- 新增`chmixerRgbaf32WithFallback(matrix,input,output,pixels,timeout,cancel,user,usedGpu?)`：GPU成功usedGpu=true；UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed回退CPU暂存`applyChannelMixerRgb`逐像素（NaN/负clamp与CPU权威一致），最终取消/超时检查通过才memcpy；InvalidArgument/Cancelled/Timeout不回退不写。captraw_d3d11链接captraw_chmixer。
 - WSL stub验证真实Unsupported→CPU fallback usedGpu=false、identity矩阵负值clamp/alpha、预取消用于不写、NaN matrix invalid；WSL19/19 0warnings；Windows provider smoke构建并运行4097 bad=0 rc0 0warnings。未把fallback接入DSO或产品自动路由；GPU仍高占用未跑全量性能门，总CHECK仍82,076（新增断言用return码）。
+
+
+### chmixer fallback GPU 成功路径验证（新 Goal Round24）
+
+- Windows provider smoke新增`chmixerRgbaf32WithFallback`真实GPU路径：`usedGpu=true`、矩阵/负clamp/NaN/alpha结果与直接`chmixerRgbaf32`一致；非有限矩阵返回InvalidArgument、usedGpu=false且不写。与Round23 WSL CPU回退路径共同覆盖两端。GTX1070运行pixels=4097 bad=0 rc0，build0warnings；总CHECK仍82,076（新增断言return码）。同时修正README一处`cmyapply`拼写。

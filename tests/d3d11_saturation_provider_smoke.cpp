@@ -237,6 +237,22 @@ int main() {
             S::InvalidArgument || mixOut[0] != 777.0f) return 73;
         if (captraw::d3d11::chmixerRgbaf32(m, mixIn, mixOut, 4u) != S::Ok ||
             mixOut[0] != 1.75f || mixOut[3] != mixIn[3]) return 74;
+        const std::vector<float> direct(mixOut, mixOut + 16);
+        std::fill(std::begin(mixOut), std::end(mixOut), 777.0f);
+        bool usedGpu = false;
+        if (captraw::d3d11::chmixerRgbaf32WithFallback(
+                m, mixIn, mixOut, 4u, 0u, nullptr, nullptr, &usedGpu) != S::Ok ||
+            !usedGpu) return 75;
+        for (std::uint32_t i = 0; i < 16u; ++i) {
+            if (std::isnan(direct[i])) {
+                if (!std::isnan(mixOut[i])) return 76;
+            } else if (mixOut[i] != direct[i]) return 77;
+        }
+        std::fill(std::begin(mixOut), std::end(mixOut), 777.0f);
+        usedGpu = true;
+        if (captraw::d3d11::chmixerRgbaf32WithFallback(
+                badM, mixIn, mixOut, 4u, 0u, nullptr, nullptr, &usedGpu) !=
+                S::InvalidArgument || usedGpu || mixOut[0] != 777.0f) return 78;
     }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
