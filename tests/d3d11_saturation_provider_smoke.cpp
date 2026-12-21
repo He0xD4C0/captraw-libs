@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CaptRAW Contributors
 #include "captraw/d3d11.hpp"
 #include "captraw/saturation.hpp"
+#include "captraw/chmixer.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -253,6 +254,31 @@ int main() {
         if (captraw::d3d11::chmixerRgbaf32WithFallback(
                 badM, mixIn, mixOut, 4u, 0u, nullptr, nullptr, &usedGpu) !=
                 S::InvalidArgument || usedGpu || mixOut[0] != 777.0f) return 78;
+    }
+    {
+        const float matrix[9] = {0.5f, 0.25f, 0.25f,
+                                 0.25f, 0.5f, 0.25f,
+                                 0.25f, 0.25f, 0.5f};
+        captraw::chmixer::Matrix3f m{};
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = matrix[r * 3 + c];
+        std::vector<float> chainOut(count * 4u, 777.0f);
+        if (captraw::d3d11::saturationChmixerSession(
+                session, in.data(), chainOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, matrix) != S::Ok) return 79;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            float r = ref[i * 4u], g = ref[i * 4u + 1u], b = ref[i * 4u + 2u];
+            captraw::chmixer::applyChannelMixerRgb(m, r, g, b);
+            if (std::fabs(chainOut[i * 4u] - r) > 0.1f ||
+                std::fabs(chainOut[i * 4u + 1u] - g) > 0.1f ||
+                std::fabs(chainOut[i * 4u + 2u] - b) > 0.1f) return 80;
+            if (chainOut[i * 4u + 3u] != ref[i * 4u + 3u]) return 81;
+        }
+        const float badMatrix[9] = {1, 0, 0, 0, std::numeric_limits<float>::quiet_NaN(), 0, 0, 0, 1};
+        std::fill(chainOut.begin(), chainOut.end(), 777.0f);
+        if (captraw::d3d11::saturationChmixerSession(
+                session, in.data(), chainOut.data(), count, settings,
+                captraw::sat::kSrgbDefaultLuminance, badMatrix) !=
+                S::InvalidArgument || chainOut[0] != 777.0f) return 82;
     }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||

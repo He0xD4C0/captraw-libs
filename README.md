@@ -1969,3 +1969,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### chmixer DSO 自动回退集成（新 Goal Round25）
 
 - `captraw_chmixer_d3d11_module`在共享Session `chmixerSession`返回可恢复错误（UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed）时调用已验证的`chmixerRgbaf32WithFallback`；DeviceLost/DeviceError先销毁共享Session槽，fallback自带CPU暂存并在最终取消/超时检查后提交；Cancelled/InvalidArgument等直接映射不回退。此前smoke仅覆盖正常GPU路径（53checks/0fail、0warnings）；设备丢失/错误自动回退分支尚未注入真实故障，仅结构性集成，不宣称已硬件故障验证。
+
+
+### 常驻链 saturation→chmixer（新 Goal Round26）
+
+- 新增`saturationChmixerSession(session,input,output,pixels,settings,row,matrix,timeout,cancel,user)`：复用既有Session/output SRV/mid UAV/chmixerCb，一次输入上传→saturation写output→chmixer读output写mid→一次读回；有限row/有限矩阵/RGB有限输入、alpha保留、取消/超时/DeviceLost/预算与不写部分输出同既有链。仍显式opt-in，未加DSO组合/CPU fallback/性能门。
+- Windows GTX1070 provider smoke扩4097像素对照CPU `applyChannelMixerRgb(ref saturation)`容差0.1、alpha精确、NaN矩阵拒绝不写：bad=0 rc0 build0warnings；WSL全量19/19 0warnings；总CHECK82,076（新增断言return码）。外部GPU约98%高占用未跑性能门。

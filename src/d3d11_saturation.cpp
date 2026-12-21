@@ -713,6 +713,109 @@ Status saturationExposureSession(Session* session, const float* input,
 #endif
 }
 
+Status saturationChmixerSession(
+    Session* session, const float* input, float* output,
+    std::uint32_t pixels, const sat::Settings& settings,
+    const std::array<float, 3>& luminanceRow, const float* matrix,
+    std::uint32_t timeoutMilliseconds, CancelCheck isCancelled,
+    void* cancelUser) {
+    if (session == nullptr) return Status::InvalidArgument;
+    const Status valid = validateInput(input, output, pixels, settings);
+    if (valid != Status::Ok) return valid;
+    if (matrix == nullptr || !std::isfinite(luminanceRow[0]) ||
+        !std::isfinite(luminanceRow[1]) || !std::isfinite(luminanceRow[2]))
+        return Status::InvalidArgument;
+    for (std::uint32_t i = 0u; i < 9u; ++i)
+        if (!std::isfinite(matrix[i])) return Status::InvalidArgument;
+    const auto started = std::chrono::steady_clock::now();
+    auto interrupted = [&] {
+        return interruptStatus(started, timeoutMilliseconds, isCancelled,
+                               cancelUser);
+    };
+    Status status = interrupted();
+    if (status != Status::Ok) return status;
+#ifndef _WIN32
+    return Status::UnsupportedPlatform;
+#else
+    if (session->lost ||
+        FAILED(session->device->GetDeviceRemovedReason())) {
+        session->lost = true;
+        return Status::DeviceLost;
+    }
+    status = ensureCapacity(*session, pixels);
+    if (status != Status::Ok) return status;
+    const UINT bytes = static_cast<UINT>(
+        static_cast<std::uint64_t>(pixels) * kBytesPerPixel);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(session->context->Map(session->input.Get(), 0u,
+                                     D3D11_MAP_WRITE_DISCARD, 0u, &mapped)) ||
+        mapped.pData == nullptr)
+        return deviceFailure(*session);
+    std::memcpy(mapped.pData, input, bytes);
+    session->context->Unmap(session->input.Get(), 0u);
+    status = interrupted();
+    if (status != Status::Ok) return status;
+    struct SatParams {
+        float saturation;
+        float vibrance;
+        std::uint32_t count;
+        std::uint32_t pad;
+        float rowR;
+        float rowG;
+        float rowB;
+        float pad2;
+    } satParams{settings.saturation, settings.vibrance, pixels, 0u,
+                luminanceRow[0], luminanceRow[1], luminanceRow[2], 0.0f};
+    struct MixParams {
+        float rows[12];
+        std::uint32_t count;
+        std::uint32_t pad[3];
+    } mixParams{};
+    for (std::uint32_t row = 0u; row < 3u; ++row)
+        for (std::uint32_t col = 0u; col < 3u; ++col)
+            mixParams.rows[row * 4u + col] = matrix[row * 3u + col];
+    mixParams.count = pixels;
+    session->context->UpdateSubresource(session->cb.Get(), 0u, nullptr,
+                                        &satParams, 0u, 0u);
+    session->context->UpdateSubresource(session->chmixerCb.Get(), 0u, nullptr,
+                                        &mixParams, 0u, 0u);
+    const UINT groups = (pixels + 63u) / 64u;
+    ID3D11ShaderResourceView* inViews[] = {session->srv.Get()};
+    ID3D11UnorderedAccessView* outUavs[] = {session->uav.Get()};
+    ID3D11Buffer* satCbs[] = {session->cb.Get()};
+    ID3D11ComputeShader* satShaders[] = {session->shader.Get()};
+    session->context->CSSetShader(satShaders[0], nullptr, 0u);
+    session->context->CSSetShaderResources(0u, 1u, inViews);
+    session->context->CSSetUnorderedAccessViews(0u, 1u, outUavs, nullptr);
+    session->context->CSSetConstantBuffers(0u, 1u, satCbs);
+    session->context->Dispatch(groups, 1u, 1u);
+    ID3D11UnorderedAccessView* nullUav = nullptr;
+    session->context->CSSetUnorderedAccessViews(0u, 1u, &nullUav, nullptr);
+    status = interrupted();
+    if (status != Status::Ok) return status;
+    ID3D11ShaderResourceView* midViews[] = {session->outputSrv.Get()};
+    ID3D11UnorderedAccessView* midUavs[] = {session->midUav.Get()};
+    ID3D11Buffer* mixCbs[] = {session->chmixerCb.Get()};
+    ID3D11ComputeShader* mixShaders[] = {session->chmixerShader.Get()};
+    session->context->CSSetShader(mixShaders[0], nullptr, 0u);
+    session->context->CSSetShaderResources(0u, 1u, midViews);
+    session->context->CSSetUnorderedAccessViews(0u, 1u, midUavs, nullptr);
+    session->context->CSSetConstantBuffers(0u, 1u, mixCbs);
+    session->context->Dispatch(groups, 1u, 1u);
+    session->context->CSSetUnorderedAccessViews(0u, 1u, &nullUav, nullptr);
+    session->context->CopyResource(session->staging.Get(), session->mid.Get());
+    if (FAILED(session->context->Map(session->staging.Get(), 0u,
+                                     D3D11_MAP_READ, 0u, &mapped)) ||
+        mapped.pData == nullptr)
+        return deviceFailure(*session);
+    status = interrupted();
+    if (status == Status::Ok)
+        std::memcpy(output, mapped.pData, bytes);
+    session->context->Unmap(session->staging.Get(), 0u);
+    return status;
+#endif
+}
+
 namespace {
 bool recoverableWithCpu(Status status) noexcept {
     switch (status) {
