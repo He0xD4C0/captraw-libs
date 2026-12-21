@@ -2029,3 +2029,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 新增`saturationChmixerExposureWithFallback`：GPU三链成功usedGpu=true；恢复类错误回退CPU暂存逐像素sat::apply→applyChannelMixerRgb→double×exp2(ev)转float，最终取消/超时通过才一次memcpy；InvalidArgument/Cancelled/Timeout不回退。
 - WSL stub验证Unsupported→CPU回退usedGpu=false、结果与CPU权威位一致、alpha保留、非法EV不回退不写；Windows GTX1070 provider smoke验证GPU成功usedGpu=true对照CPU参考tol0.1/alpha，非法EV usedGpu=false不写。Win4097 bad=0 rc0 0warnings，WSL19/19 0warnings；总CHECK82,160。未增bench/性能门/DSO组合/产品自动路由。
+
+
+### 三算子链 benchmark 与正式门槛（新 Goal Round46）
+
+- bench新增`--triple-chain`（CPU sat→matrix→×2，GPU saturationChmixerExposureSession ev1，implementation session-triple-chain-e2e）；独立三连`--require-threshold`通过：0mismatch/maxAbs0.0234375，speedup P50 3.4059×/3.3049×/2.8568×、P95 2.2208×/3.0034×/3.2508×。
+- threshold脚本支持PILOT_TRIPLE_CHAIN→--triple-chain，CMake注册正式CTest `captraw_d3d11_triple_chain_hardware`；GPU37%时全量ON **27/27 0warnings**，该门三轮GPU P50 10.8601/9.5094/9.3639ms、speedup P50 3.3237×/3.7094×/3.7721×、P95 2.7024×/3.5628×/3.4798×，均0mismatch/maxAbs0.0234375 thresholdPassed=true。

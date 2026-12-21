@@ -10,6 +10,9 @@ endif()
 if(PILOT_CHAIN_CHMIXER)
   list(APPEND mode_args --chain-chmixer)
 endif()
+if(PILOT_TRIPLE_CHAIN)
+  list(APPEND mode_args --triple-chain)
+endif()
 
 execute_process(
   COMMAND "${PILOT}" --elements 4097 --iterations 1 --json
