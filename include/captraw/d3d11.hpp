@@ -28,8 +28,13 @@ struct Session;
 struct SessionOptions {
     // Zero selects the default 256 MiB per-buffer cap. Explicit values must
     // be multiples of 16 bytes in [16, 1 GiB]. The cap applies independently
-    // to input, output and staging buffers (two GPU buffers + host staging).
+    // to input, output, mid and staging buffers (three GPU buffers + host
+    // staging).
     std::uint64_t maxBufferBytes = 0;
+    // Optional aggregate limits; zero means no extra limit beyond per-buffer.
+    // Checked before allocation/growth using exact device/host buffer sizes.
+    std::uint64_t maxTotalDeviceBytes = 0;
+    std::uint64_t maxTotalHostBytes = 0;
 };
 
 // Creates a persistent hardware D3D11 FL11.0 compute session. Session calls

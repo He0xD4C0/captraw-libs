@@ -72,6 +72,8 @@ struct Session {
     Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> midUav;
 #endif
     std::uint64_t maxBufferBytes = kDefaultMaxBufferBytes;
+    std::uint64_t maxTotalDeviceBytes = 0u;
+    std::uint64_t maxTotalHostBytes = 0u;
     std::uint32_t capacityPixels = 0u;
     bool lost = false;
 };
@@ -197,6 +199,11 @@ Status ensureCapacity(Session& s, std::uint32_t pixels) {
         cap = (std::numeric_limits<std::uint32_t>::max)();
     if (cap < pixels) return Status::BudgetExceeded;
     const std::uint32_t capacity = static_cast<std::uint32_t>(cap);
+    const std::uint64_t deviceNeeded = cap * kBytesPerPixel * 3u + 128u;
+    const std::uint64_t hostNeeded = cap * kBytesPerPixel;
+    if ((s.maxTotalDeviceBytes != 0u && deviceNeeded > s.maxTotalDeviceBytes) ||
+        (s.maxTotalHostBytes != 0u && hostNeeded > s.maxTotalHostBytes))
+        return Status::BudgetExceeded;
     const UINT bytes = static_cast<UINT>(
         static_cast<std::uint64_t>(capacity) * kBytesPerPixel);
     D3D11_BUFFER_DESC desc{};
@@ -270,6 +277,8 @@ Status createSession(Session** out, const SessionOptions& options) noexcept {
     try {
         auto session = std::make_unique<Session>();
         session->maxBufferBytes = limit;
+        session->maxTotalDeviceBytes = options.maxTotalDeviceBytes;
+        session->maxTotalHostBytes = options.maxTotalHostBytes;
         D3D_FEATURE_LEVEL level{};
         if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
                                      0u, nullptr, 0u, D3D11_SDK_VERSION,

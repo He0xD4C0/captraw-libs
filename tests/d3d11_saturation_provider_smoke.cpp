@@ -327,6 +327,37 @@ int main() {
         if (budgetOut[i] != identityInput[i]) return 39;
     }
     captraw::d3d11::destroySession(budget);
+    {
+        Session* totals = nullptr;
+        if (captraw::d3d11::createSession(&totals, SessionOptions{2u * 1024u * 1024u,
+                3145856ull, 1048576ull}) != S::Ok || totals == nullptr) return 94;
+        std::vector<float> totalOut(count * 4u, 777.0f);
+        if (captraw::d3d11::saturationSession(totals, in.data(), totalOut.data(),
+                                              1u, settings) != S::Ok ||
+            captraw::d3d11::sessionCapacityPixels(totals) != 65536u) return 95;
+        std::vector<float> growthIn(70000u * 4u, 1.0f);
+        std::vector<float> growthOut(70000u * 4u, 777.0f);
+        const auto growth = captraw::d3d11::saturationSession(
+            totals, growthIn.data(), growthOut.data(), 70000u, settings);
+        if (growth != S::BudgetExceeded) return 101;
+        if (captraw::d3d11::sessionCapacityPixels(totals) != 65536u) return 102;
+        if (growthOut[0] != 777.0f) return 103;
+        captraw::d3d11::destroySession(totals);
+        Session* tooSmallDevice = nullptr;
+        if (captraw::d3d11::createSession(&tooSmallDevice, SessionOptions{1024u * 16u, 1000ull, 0u}) != S::Ok ||
+            tooSmallDevice == nullptr) return 97;
+        if (captraw::d3d11::saturationSession(tooSmallDevice, in.data(), totalOut.data(),
+                                              1u, settings) != S::BudgetExceeded ||
+            captraw::d3d11::sessionCapacityPixels(tooSmallDevice) != 0u) return 98;
+        captraw::d3d11::destroySession(tooSmallDevice);
+        Session* tooSmallHost = nullptr;
+        if (captraw::d3d11::createSession(&tooSmallHost, SessionOptions{1024u * 16u, 0u, 1000ull}) != S::Ok ||
+            tooSmallHost == nullptr) return 99;
+        if (captraw::d3d11::saturationSession(tooSmallHost, in.data(), totalOut.data(),
+                                              1u, settings) != S::BudgetExceeded ||
+            captraw::d3d11::sessionCapacityPixels(tooSmallHost) != 0u) return 100;
+        captraw::d3d11::destroySession(tooSmallHost);
+    }
     captraw::d3d11::destroySession(session);
     captraw::d3d11::destroySession(nullptr);
     if (captraw::d3d11::sessionCapacityPixels(nullptr) != 0u) return 40;

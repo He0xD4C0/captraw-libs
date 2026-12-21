@@ -1996,3 +1996,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 新增`sessionDeviceBufferBytes`/`sessionStagingBufferBytes`：未分配/null返回0；有容量时device=(capacityPixels×16×3 input/output/mid)+128常量缓冲(sat32+exp32+chmixer64)，staging=capacityPixels×16 host；供上层资源分级/显存预算查询，避免只靠maxBufferBytes猜实际占用。
 - provider smoke断言：空会话0；cap65536 device3,145,856 bytes/host1,048,576；budget64 device3,200/host1,024；null0。真实GTX1070 provider4097 bad=0 rc0 build0warnings；WSL全量19/19 0warnings；总CHECK82,076。未接产品自动资源调度。
+
+
+### Session 总设备/host内存预算（新 Goal Round34）
+
+- `SessionOptions`新增opt-in `maxTotalDeviceBytes/maxTotalHostBytes`（默认0不改变既有每buffer cap行为）；ensureCapacity在分配/扩容前按真实公式检查总占用（device=cap×16×3+128、host=cap×16），超限BudgetExceeded保持旧容量/输出；每buffer预算仍先验证。
+- provider smoke：maxBuffer2MiB、总量精确允许cap65536时1像素成功；70000像素输入/输出独立合法缓冲请求扩容，总量超限BudgetExceeded、容量保持65536、输出sentinel不变；初始device总量1000/host总量1000分别拒绝且容量0。GTX1070 4097 bad=0 rc0 0warnings，WSL19/19 0warnings；总CHECK82,076。未接上层自动资源调度。
