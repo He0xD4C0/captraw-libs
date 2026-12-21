@@ -2040,3 +2040,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### exposure DSO重叠与逐行取消覆盖（新 Goal Round60）
 
 - exposure module smoke扩2338→2342checks：非相同data指针重叠输入/输出拒绝INVALID_ARGUMENT且整个buffer保持原值；取消回调第2次调用返回1时第二行取消，Cancelled且整幅输出sentinel。修正一次测试夹具让input确实指向overlap同一buffer（首版错用原input导致成功）。GTX1070 smoke0warnings/0fail，总显式CHECK82,164。
+
+
+### saturation D3D11模块重叠与逐行取消覆盖（新 Goal Round61）
+
+- saturation module smoke 1966→1970checks：同buffer偏移输入/输出重叠拒绝InvalidArgument且整个buffer逐字节不变；第二行取消返回Cancelled且整幅输出sentinel/回调>=2次。GTX1070 MSVC0warnings、smoke0fail。至此saturation/exposure/chmixer三个D3D11 DSO均覆盖重叠拒绝与逐行取消耗；总显式CHECK82,168。

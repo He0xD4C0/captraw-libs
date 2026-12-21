@@ -26,6 +26,7 @@ captraw_buffer_view view(float *data, int w, int h, std::uint64_t strideFloats,
     v.format = fmt; return v;
 }
 int32_t alwaysCancel(void *) { return 1; }
+int32_t cancelSecond(void *data) { return ++*static_cast<int *>(data) == 2 ? 1 : 0; }
 }
 
 int main(int argc, char **argv) {
@@ -165,6 +166,18 @@ int main(int argc, char **argv) {
     req.input = &ip; req.output = &ip; req.params = p8; req.params_size = 8;
     CHECK(op.execute(op.state, &req) == CAPTRAW_OK);
     CHECK(inplace[0] != input[0]);
+    std::vector<float> overlap(static_cast<std::size_t>(stride) * H + 3u);
+    std::memcpy(overlap.data(), input.data(), input.size() * sizeof(float));
+    const std::vector<float> beforeOverlap = overlap;
+    captraw_buffer_view overlapIn = view(overlap.data(), W, H, stride);
+    captraw_buffer_view overlapOut = view(overlap.data() + 3, W, H, stride);
+    req.input = &overlapIn; req.output = &overlapOut;
+    CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(overlap.data(), beforeOverlap.data(), overlap.size() * sizeof(float)) == 0);
+    int cancelCalls = 0; captraw_cancel_token midToken = {&cancelCalls, &cancelSecond};
+    out = sentinel; req.input = &inView; req.output = &outView; req.cancel = &midToken;
+    CHECK(op.execute(op.state, &req) == CAPTRAW_ERR_CANCELLED && out == sentinel);
+    CHECK(cancelCalls >= 2); req.cancel = nullptr;
     std::vector<float> rgba(static_cast<std::size_t>(W) * 4u * H, 1.0f);
     captraw_buffer_view wrong = view(rgba.data(), W, H, static_cast<std::uint64_t>(W) * 4u,
                                      CAPTRAW_PIXEL_FORMAT_RGBA32F_LINEAR);
