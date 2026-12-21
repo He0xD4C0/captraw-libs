@@ -13,6 +13,14 @@ int main() {
     if (captraw::d3d11::saturationRgbaf32(in, out, 0u, settings) != S::InvalidArgument) return 2;
     if (captraw::d3d11::saturationRgbaf32(in, out, 1u, settings) != S::UnsupportedPlatform) return 3;
     if (out[0] != 777.0f) return 4;
+    const float identity[8] = {-5.0f, 0.0f, 1.0f / 131072.0f, -300.0f,
+                               7.0f, 8.0f, 0.0f, 2.0f};
+    float identityOut[8] = {};
+    if (captraw::d3d11::saturationRgbaf32(identity, identityOut, 2u,
+                                          {0.0f, 0.0f}) != S::Ok) return 7;
+    for (int i = 0; i < 8; ++i) {
+        if (identityOut[i] != identity[i]) return 8;
+    }
     int calls = 0;
     auto cancel = [](void* data) -> std::int32_t {
         ++*static_cast<int*>(data);
