@@ -69,6 +69,25 @@ int main() {
             in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
             1.0f, 0u, cancel, &calls, &usedGpu) != S::Cancelled ||
         usedGpu || calls != 1 || fallbackOut[0] != 777.0f) return 15;
+    const float identityMatrix[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    float mixIn[4] = {-100.0f, 200.0f, -300.0f, 1.0f};
+    usedGpu = true;
+    if (captraw::d3d11::chmixerRgbaf32WithFallback(
+            identityMatrix, mixIn, fallbackOut, 1u, 0u, nullptr, nullptr,
+            &usedGpu) != S::Ok || usedGpu || fallbackOut[0] != 0.0f ||
+        fallbackOut[1] != 200.0f || fallbackOut[2] != 0.0f ||
+        fallbackOut[3] != 1.0f) return 16;
+    for (float &value : fallbackOut) value = 777.0f;
+    calls = 0; usedGpu = true;
+    if (captraw::d3d11::chmixerRgbaf32WithFallback(
+            identityMatrix, mixIn, fallbackOut, 1u, 0u, cancel, &calls,
+            &usedGpu) != S::Cancelled || usedGpu || calls != 1 ||
+        fallbackOut[0] != 777.0f) return 17;
+    const float badMatrix[9] = {1, 0, 0, 0, std::numeric_limits<float>::quiet_NaN(), 0, 0, 0, 1};
+    usedGpu = true;
+    if (captraw::d3d11::chmixerRgbaf32WithFallback(
+            badMatrix, mixIn, fallbackOut, 1u, 0u, nullptr, nullptr,
+            &usedGpu) != S::InvalidArgument || usedGpu || fallbackOut[0] != 777.0f) return 18;
     std::printf("captraw_d3d11_saturation_stub_smoke: ok\n");
     return 0;
 }

@@ -140,5 +140,10 @@ Status chmixerSession(Session* session, const float* matrix,
                       void* cancelUser = nullptr);
 Status chmixerRgbaf32(const float* matrix, const float* input,
                       float* output, std::uint32_t pixels);
+Status chmixerRgbaf32WithFallback(
+    const float* matrix, const float* input, float* output,
+    std::uint32_t pixels, std::uint32_t timeoutMilliseconds = 0,
+    CancelCheck isCancelled = nullptr, void* cancelUser = nullptr,
+    bool* usedGpu = nullptr);
 } // namespace captraw::d3d11
 #endif

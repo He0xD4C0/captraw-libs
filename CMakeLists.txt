@@ -136,9 +136,9 @@ set_target_properties(captraw_d3d11 PROPERTIES
 )
 target_compile_options(captraw_d3d11 PRIVATE ${CAPTRAW_KERNEL_WARNINGS})
 if(WIN32)
-    target_link_libraries(captraw_d3d11 PUBLIC captraw_saturation d3d11 d3dcompiler dxgi)
+    target_link_libraries(captraw_d3d11 PUBLIC captraw_saturation captraw_chmixer d3d11 d3dcompiler dxgi)
 else()
-    target_link_libraries(captraw_d3d11 PUBLIC captraw_saturation)
+    target_link_libraries(captraw_d3d11 PUBLIC captraw_saturation captraw_chmixer)
 endif()
 
 # Pure C++17 DCP metadata reader adapted from fixed ART source. It is always a

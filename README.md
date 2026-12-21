@@ -1953,3 +1953,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 扩充`captraw_d3d11_chmixer_module_smoke`：构造64字节primaries payload（mode1、identity rgbToXyz、tweaks0），CPU `buildChannelMixerMatrix`/`applyChannelMixerRgb`作参考、GPU输出相对/绝对容差1e-4；非法hueTweak101拒绝不写；恢复合法40字节参数后预取消返回CANCELLED且sentinel不变。smoke **53 checks/0fail**（原37+16），MSVC build0warnings，总CAPTRAW_CHECK82,076。
 - 调试记录：新smoke最初漏链captraw_chmixer导致LNK2019（修CMake测试链接）；取消用例因前一越界系数5001污染同一payload先报InvalidArgument（恢复500后通过）。均非产品逻辑缺陷；外部GPU负载下仍未重跑全量性能门。
+
+
+### chmixer CPU 回退入口（新 Goal Round23）
+
+- 新增`chmixerRgbaf32WithFallback(matrix,input,output,pixels,timeout,cancel,user,usedGpu?)`：GPU成功usedGpu=true；UnsupportedPlatform/Unavailable/DeviceLost/DeviceError/BudgetExceeded/AllocationFailed回退CPU暂存`cmyapplyChannelMixerRgb`逐像素（NaN/负clamp与CPU权威一致），最终取消/超时检查通过才memcpy；InvalidArgument/Cancelled/Timeout不回退不写。captraw_d3d11链接captraw_chmixer。
+- WSL stub验证真实Unsupported→CPU fallback usedGpu=false、identity矩阵负值clamp/alpha、预取消用于不写、NaN matrix invalid；WSL19/19 0warnings；Windows provider smoke构建并运行4097 bad=0 rc0 0warnings。未把fallback接入DSO或产品自动路由；GPU仍高占用未跑全量性能门，总CHECK仍82,076（新增断言用return码）。

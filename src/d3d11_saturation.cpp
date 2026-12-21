@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 CaptRAW Contributors
 #include "captraw/d3d11.hpp"
+#include "captraw/chmixer.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -977,5 +978,55 @@ Status chmixerRgbaf32(const float* matrix, const float* input,
                                          pixels, 0u, nullptr, nullptr);
     destroySession(session);
     return status;
+}
+
+Status chmixerRgbaf32WithFallback(
+    const float* matrix, const float* input, float* output,
+    std::uint32_t pixels, std::uint32_t timeoutMilliseconds,
+    CancelCheck isCancelled, void* cancelUser, bool* usedGpu) {
+    if (usedGpu != nullptr) *usedGpu = false;
+    const Status valid = validateChmixer(matrix, input, output, pixels);
+    if (valid != Status::Ok) return valid;
+    const auto started = std::chrono::steady_clock::now();
+    Session* session = nullptr;
+    Status status = createSession(&session);
+    if (status == Status::Ok) {
+        status = chmixerSession(session, matrix, input, output, pixels,
+                                timeoutMilliseconds, isCancelled, cancelUser);
+        destroySession(session);
+        if (status == Status::Ok) {
+            if (usedGpu != nullptr) *usedGpu = true;
+            return Status::Ok;
+        }
+    }
+    if (!recoverableWithCpu(status)) return status;
+    status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                             cancelUser);
+    if (status != Status::Ok) return status;
+    try {
+        std::vector<float> staged(
+            input, input + static_cast<std::size_t>(pixels) * 4u);
+        captraw::chmixer::Matrix3f mat{};
+        for (std::uint32_t row = 0u; row < 3u; ++row)
+            for (std::uint32_t col = 0u; col < 3u; ++col)
+                mat.m[row][col] = matrix[row * 3u + col];
+        for (std::uint32_t i = 0u; i < pixels; ++i) {
+            if ((i & 255u) == 0u) {
+                status = interruptStatus(started, timeoutMilliseconds,
+                                         isCancelled, cancelUser);
+                if (status != Status::Ok) return status;
+            }
+            captraw::chmixer::applyChannelMixerRgb(
+                mat, staged[i * 4u], staged[i * 4u + 1u], staged[i * 4u + 2u]);
+        }
+        status = interruptStatus(started, timeoutMilliseconds, isCancelled,
+                                 cancelUser);
+        if (status != Status::Ok) return status;
+        std::memcpy(output, staged.data(),
+                    static_cast<std::size_t>(pixels) * 16u);
+        return Status::Ok;
+    } catch (const std::bad_alloc &) {
+        return Status::AllocationFailed;
+    }
 }
 } // namespace captraw::d3d11
