@@ -1990,3 +1990,9 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### saturation→chmixer 链式benchmark模式（新 Goal Round32）
 
 - `d3d11_session_bench --chain-chmixer`：CPU sat::apply后applyChannelMixerRgb固定矩阵，GPU saturationChmixerSession端到端（1M/21）。当前外部GPU98%占用下运行0 mismatch/maxAbs0.01171875、ok=true、implementation session-chain-chmixer-e2e；被严重抢占时CPU P50/P95 34.1383/94.4037ms vs GPU128.5443/144.4887ms，speedup0.2656×/0.6534× thresholdPassed=false。仅模式正确性/竞争环境观察，不作为该链空闲本征性能或门槛结论，未注册CMake性能门；build0warnings。
+
+
+### D3D11 Session 精确内存统计（新 Goal Round33）
+
+- 新增`sessionDeviceBufferBytes`/`sessionStagingBufferBytes`：未分配/null返回0；有容量时device=(capacityPixels×16×3 input/output/mid)+128常量缓冲(sat32+exp32+chmixer64)，staging=capacityPixels×16 host；供上层资源分级/显存预算查询，避免只靠maxBufferBytes猜实际占用。
+- provider smoke断言：空会话0；cap65536 device3,145,856 bytes/host1,048,576；budget64 device3,200/host1,024；null0。真实GTX1070 provider4097 bad=0 rc0 build0warnings；WSL全量19/19 0warnings；总CHECK82,076。未接产品自动资源调度。

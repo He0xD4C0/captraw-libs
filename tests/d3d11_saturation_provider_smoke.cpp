@@ -97,6 +97,8 @@ int main() {
     if (captraw::d3d11::createSession(&probe, SessionOptions{(1ull << 30) + 16u}) != S::InvalidArgument) return 23;
     Session* session = nullptr;
     if (captraw::d3d11::createSession(&session) != S::Ok || session == nullptr) return 24;
+    if (captraw::d3d11::sessionDeviceBufferBytes(session) != 0u ||
+        captraw::d3d11::sessionStagingBufferBytes(session) != 0u) return 90;
     if (captraw::d3d11::sessionCapacityPixels(session) != 0u) return 25;
     std::vector<float> tinyOut(100u * 4u, 777.0f);
     if (captraw::d3d11::saturationSession(session, in.data(), tinyOut.data(),
@@ -108,6 +110,9 @@ int main() {
                                            count, settings) != S::Ok) return 28;
     const std::uint32_t cap2 = captraw::d3d11::sessionCapacityPixels(session);
     if (cap2 < count || cap2 < cap1) return 29;
+    if (cap2 != 65536u ||
+        captraw::d3d11::sessionDeviceBufferBytes(session) != 3145856ull ||
+        captraw::d3d11::sessionStagingBufferBytes(session) != 1048576ull) return 93;
     for (std::uint32_t i = 0; i < count; ++i) {
         for (std::uint32_t c = 0; c < 3u; ++c) {
             if (std::fabs(out[i * 4u + c] - ref[i * 4u + c]) > 0.25f) return 30;
@@ -309,6 +314,8 @@ int main() {
     if (captraw::d3d11::saturationSession(budget, in.data(), budgetOut.data(),
                                            64u, settings) != S::Ok) return 34;
     if (captraw::d3d11::sessionCapacityPixels(budget) != 64u) return 35;
+    if (captraw::d3d11::sessionDeviceBufferBytes(budget) != 3200ull ||
+        captraw::d3d11::sessionStagingBufferBytes(budget) != 1024ull) return 91;
     std::fill(budgetOut.begin(), budgetOut.end(), 777.0f);
     if (captraw::d3d11::saturationSession(budget, in.data(), budgetOut.data(),
                                            65u, settings) != S::BudgetExceeded) return 36;
@@ -323,6 +330,8 @@ int main() {
     captraw::d3d11::destroySession(session);
     captraw::d3d11::destroySession(nullptr);
     if (captraw::d3d11::sessionCapacityPixels(nullptr) != 0u) return 40;
+    if (captraw::d3d11::sessionDeviceBufferBytes(nullptr) != 0u ||
+        captraw::d3d11::sessionStagingBufferBytes(nullptr) != 0u) return 92;
     if (captraw::d3d11::saturationSession(nullptr, in.data(), out.data(),
                                            count, settings) != S::InvalidArgument) return 41;
     {

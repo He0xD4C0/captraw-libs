@@ -39,6 +39,11 @@ Status createSession(Session** out,
 void destroySession(Session* session) noexcept;
 // Actual capacity of one reusable buffer in pixels (0 before first allocation).
 [[nodiscard]] std::uint32_t sessionCapacityPixels(const Session* session) noexcept;
+// Exact allocated bytes for current capacity (0 before first allocation or
+// for null). Device bytes: input/output/mid structured buffers plus three
+// constant buffers; staging bytes are host-visible readback storage.
+[[nodiscard]] std::uint64_t sessionDeviceBufferBytes(const Session* session) noexcept;
+[[nodiscard]] std::uint64_t sessionStagingBufferBytes(const Session* session) noexcept;
 
 // Executes saturation/vibrance on RGBA32F pixels using the session's reusable
 // device resources. Input/output must not overlap. RGB must be finite; alpha

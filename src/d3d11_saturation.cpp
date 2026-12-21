@@ -341,6 +341,17 @@ std::uint32_t sessionCapacityPixels(const Session* session) noexcept {
     return session == nullptr ? 0u : session->capacityPixels;
 }
 
+std::uint64_t sessionDeviceBufferBytes(const Session* session) noexcept {
+    if (session == nullptr || session->capacityPixels == 0u) return 0u;
+    return static_cast<std::uint64_t>(session->capacityPixels) * kBytesPerPixel * 3u +
+           32u + 32u + 64u;
+}
+
+std::uint64_t sessionStagingBufferBytes(const Session* session) noexcept {
+    if (session == nullptr || session->capacityPixels == 0u) return 0u;
+    return static_cast<std::uint64_t>(session->capacityPixels) * kBytesPerPixel;
+}
+
 Status saturationSessionRow(Session* session, const float* input,
                             float* output, std::uint32_t pixels,
                             const sat::Settings& settings,
