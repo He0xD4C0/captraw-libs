@@ -71,5 +71,21 @@ Status saturationRgbaf32Ex(const float* input, float* output,
 Status saturationRgbaf32(const float* input, float* output,
                          std::uint32_t pixels,
                          const sat::Settings& settings);
+
+// Linear exposure gain (same contract as captraw.exposure): ev must be finite
+// in [-16,16]; rgb is scaled by 2**ev and alpha is preserved. Input values are
+// not rejected for non-finite values (HDR/Inf/NaN multiplication semantics).
+// The same persistent Session buffers/device are reused.
+Status exposureSession(Session* session, const float* input, float* output,
+                       std::uint32_t pixels, float ev,
+                       std::uint32_t timeoutMilliseconds = 0,
+                       CancelCheck isCancelled = nullptr,
+                       void* cancelUser = nullptr);
+Status exposureRgbaf32Ex(const float* input, float* output,
+                         std::uint32_t pixels, float ev,
+                         std::uint32_t timeoutMilliseconds,
+                         CancelCheck isCancelled, void* cancelUser);
+Status exposureRgbaf32(const float* input, float* output,
+                       std::uint32_t pixels, float ev);
 } // namespace captraw::d3d11
 #endif

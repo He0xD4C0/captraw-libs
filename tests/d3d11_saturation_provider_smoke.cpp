@@ -138,6 +138,48 @@ int main() {
             S::InvalidArgument || rowOut[0] != 777.0f)
             return 45;
     }
+    {
+        std::vector<float> expOut(count * 4u, 777.0f);
+        for (const float ev : {2.0f, -1.5f, 0.0f}) {
+            if (captraw::d3d11::exposureSession(session, in.data(),
+                    expOut.data(), count, ev) != S::Ok) return 46;
+            const double factor = std::exp2(static_cast<double>(ev));
+            const bool integer = std::floor(ev) == ev;
+            for (std::uint32_t i = 0; i < count; ++i) {
+                for (std::uint32_t c = 0; c < 3u; ++c) {
+                    const float value = in[i * 4u + c];
+                    const float expected = ev == 0.0f ? value :
+                        static_cast<float>(static_cast<double>(value) * factor);
+                    const float got = expOut[i * 4u + c];
+                    if (integer || ev == 0.0f) {
+                        if (got != expected || std::signbit(got) != std::signbit(expected)) return 47;
+                    } else {
+                        const double tolerance = 8.0 * std::numeric_limits<float>::epsilon() *
+                            std::fabs(static_cast<double>(expected));
+                        if (std::fabs(static_cast<double>(got) - expected) > tolerance) return 48;
+                    }
+                }
+                if (expOut[i * 4u + 3u] != in[i * 4u + 3u]) return 49;
+            }
+        }
+        std::fill(expOut.begin(), expOut.end(), 777.0f);
+        for (const float badEv : {16.1f, -16.1f,
+                std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::infinity()}) {
+            if (captraw::d3d11::exposureSession(session, in.data(),
+                    expOut.data(), count, badEv) != S::InvalidArgument ||
+                expOut[0] != 777.0f) return 50;
+        }
+        cancelCalls = 0;
+        if (captraw::d3d11::exposureSession(session, in.data(), expOut.data(),
+                count, 1.0f, 0u, preCancel, &cancelCalls) != S::Cancelled ||
+            cancelCalls != 1 || expOut[0] != 777.0f) return 51;
+        if (captraw::d3d11::exposureRgbaf32(in.data(), expOut.data(), count, 1.0f) != S::Ok)
+            return 52;
+        for (std::uint32_t i = 0; i < count * 4u; ++i) {
+            if (expOut[i] != in[i] * 2.0f && !(i % 4u == 3u && expOut[i] == in[i])) return 53;
+        }
+    }
     Session* budget = nullptr;
     if (captraw::d3d11::createSession(&budget, SessionOptions{64u * 16u}) != S::Ok ||
         budget == nullptr) return 33;

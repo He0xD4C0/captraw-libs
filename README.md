@@ -1904,3 +1904,10 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - 修正Round28边界：D3D11 provider `saturationSessionRow` / 模块 20字节参数支持任意有限亮度行[3]，shader constant buffer扩为32B带rowR/G/B；默认`saturationSession`/8字节仍用`kSrgbDefaultLuminance`。模块不再拒绝自定义行，计算与CPU `sat::apply(..., customRow, ...)`同式，非有限行/参数仍INVALID_ARGUMENT不写输出。
 - provider硬件smoke加`{0,1,0}`行 sat-100将通道变`max(G,2^-16)`并保alpha、NaN行不写输出；模块测试改自定义行逐像素对CPU容差0.25通过。D3D11模块smoke **1966 checks / 0fail**（原1591+375）。Windows MSVC ON全套**22/22、0warnings**，WSL GCC全量**19/19、0warnings**；显式CHECK总79,310+375=**79,685**（Round29 module check基准含重载）。
+
+
+### D3D11 曝光算子 provider/DSO（新 Goal Round3）
+
+- 同一持久Session增编译exposure shader与32B cbuffer；`d3d11.hpp` 增 `exposureSession/exposureRgbaf32Ex/exposureRgbaf32`：ev有限[-16,16]、gain=float(exp2(double ev))、RGB乘法不限制输入非有限值、alpha保留、复用预算/取消超时边界。原saturation API不变。
+- 新WIN32 DSO `captraw_exposure_d3d11_module`（模块id `captraw.modules.exposure.d3d11`、operator `captraw.exposure`、backend D3D11）；4字节参数EV、0字节/EV0位精确identity含NaN/Inf、stride/ROI/padding/overlap/in-place/取消/非法参数同CPU模块，共享SingleSession+process-lifetime/shutdown hook。整数EV精确、分数EV float32容差8eps。
+- 测试：provider硬件 smoke增EV2/-1.5/0、越界/NaN/Inf拒绝输出不变、预取消、一次性曝光；新 `captraw_d3d11_exposure_module_hardware` **2338 checks/0fail**。Windows MSVC ON全量 **23/23、0warnings**，WSL GCC非Windows全量 **19/19、0warnings**；显式CHECK总79,685+2338=**82,023**。尚未测曝光独立性能门槛或饱和+曝光常驻链，不默认启用。
