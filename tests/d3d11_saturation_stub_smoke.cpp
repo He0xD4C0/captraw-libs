@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cmath>
+#include <chrono>
+#include <thread>
 
 int main() {
     using S = captraw::d3d11::Status;
@@ -106,6 +108,19 @@ int main() {
             in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
             badMatrix, 0u, nullptr, nullptr, &usedGpu) != S::InvalidArgument ||
         usedGpu || fallbackOut[0] != er) return 21;
+    auto slowCancel = [](void*) -> std::int32_t {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5)); return 0;
+    };
+    for (float &value : fallbackOut) value = 777.0f;
+    usedGpu = true;
+    if (captraw::d3d11::chmixerRgbaf32WithFallback(
+            identityMatrix, mixIn, fallbackOut, 1u, 1u, slowCancel, nullptr,
+            &usedGpu) != S::Timeout || usedGpu || fallbackOut[0] != 777.0f) return 22;
+    usedGpu = true;
+    if (captraw::d3d11::saturationChmixerWithFallback(
+            in, fallbackOut, 1u, settings, captraw::sat::kSrgbDefaultLuminance,
+            chainMatrix, 1u, slowCancel, nullptr, &usedGpu) != S::Timeout ||
+        usedGpu || fallbackOut[0] != 777.0f) return 23;
     std::printf("captraw_d3d11_saturation_stub_smoke: ok\n");
     return 0;
 }

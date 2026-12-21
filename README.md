@@ -2012,3 +2012,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 ### chmixer DSO布局与逐行取消覆盖（新 Goal Round41）
 
 - smoke扩到137checks：4×2 RGB缓冲width4、row stride15带padding，ROI{1,0,2,2}外padding/未选像素保持sentinel，ROI内按CPU buildChannelMixerMatrix(500/250/250)权威参考精确匹配；同视图in-place矩阵/clamp正确；输入与output.data()+3非相同重叠拒绝且原数据不变；取消回调第2行返回1时Cancelled且全部输出sentinel。修复测试仅：取消callback隐藏C typedef需命名函数；参考矩阵误用先前primaries值改按相同RGB参数构建。MSVC build0warnings，GTX1070 137checks/0fail；总显式CHECK82,160。未新增性能/fallback变化。
+
+
+### chmixer/链 CPU回退超时边界（新 Goal Round43）
+
+- WSL stub新增慢取消回调（sleep5ms、timeout1ms且回调返回0）验证`chmixerRgbaf32WithFallback`与`saturationChmixerWithFallback`在CPU回退进入像素计算前返回Timeout、usedGpu=false、输出777 sentinel不提交部分结果。WSL全量19/19 0warnings；总CHECK82,160（return码断言）。未接DSO自动路由/产品默认。
