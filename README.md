@@ -1859,3 +1859,8 @@ ART 或第三方源码；其中色调曲线模块（`captraw_tonecurve_module`�
 
 - `d3d11.hpp` 新增 `Status::Cancelled=5`, `Status::Timeout=6`, `CancelCheck`, `saturationRgbaf32Ex(...timeoutMilliseconds, cancel, user)`；timeout0禁用、取消/超时在设备创建前、Dispatch前和Map后复制输出前检查。返回Cancelled/Timeout不复制部分输出；不保证中断已提交GPU工作（D3D11 compute无强制preempt），属于任务边界契约。原saturationRgbaf32委托Ex无取消/无限时。
 - `d3d11_saturation_provider_smoke` 硬件扩测：预取消calls1/输出仍777；回调sleep5ms配timeout1ms返回Timeout/输出仍777；正常路径4097像素bad0/alpha保留；MSVC /W4 0 warnings、CTest1/1通过。测试初版lambda取对象地址/误写Ex编译错误已修。仍未实现分块中取消、异步队列、资源会话复用/预算或DSO-模块。
+
+
+### Round 8：D3D11 provider 非 Windows stub 编译与测试
+
+- 新非WIN32 CTest `captraw_d3d11_saturation_stub_smoke`：无效参数InvalidArgument、合法请求UnsupportedPlatform且输出不变、Ex预取消Cancelled且输出不变。WSL GCC 15 构建0 warnings、全量CTest **19/19**通过（新增测试无CAPTRAW_CHECK计数，总checks仍77,719）；Windows硬件provider留给可选硬件测试。

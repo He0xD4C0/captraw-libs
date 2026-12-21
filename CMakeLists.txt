@@ -85,6 +85,17 @@ if(WIN32)
         add_test(NAME captraw_d3d11_saturation_provider_hardware
             COMMAND captraw_d3d11_saturation_provider_smoke)
     endif()
+elseif(BUILD_TESTING)
+    add_executable(captraw_d3d11_saturation_stub_smoke
+        tests/d3d11_saturation_stub_smoke.cpp)
+    target_link_libraries(captraw_d3d11_saturation_stub_smoke PRIVATE
+        captraw_d3d11)
+    set_target_properties(captraw_d3d11_saturation_stub_smoke PROPERTIES
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_compile_options(captraw_d3d11_saturation_stub_smoke PRIVATE
+        ${CAPTRAW_KERNEL_WARNINGS})
+    add_test(NAME captraw_d3d11_saturation_stub_smoke
+        COMMAND captraw_d3d11_saturation_stub_smoke)
 endif()
 
 
